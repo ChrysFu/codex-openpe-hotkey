@@ -51,12 +51,10 @@ namespace CodexOpenPEHotkey.Windows
 
         public void Validate()
         {
-            Uri endpoint;
-            if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out endpoint) ||
-                (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps) ||
-                !endpoint.IsLoopback)
+            if (!IsSafeEndpoint(Endpoint))
             {
-                throw new InvalidOperationException("Endpoint must be an absolute loopback HTTP URL");
+                throw new InvalidOperationException(
+                    "Endpoint must be an absolute loopback HTTP URL without embedded credentials");
             }
             if (RequestTimeoutSeconds <= 0)
             {
@@ -86,6 +84,15 @@ namespace CodexOpenPEHotkey.Windows
             {
                 throw new InvalidOperationException("BaseUrl must be an absolute HTTP or HTTPS URL");
             }
+        }
+
+        public static bool IsSafeEndpoint(string value)
+        {
+            Uri endpoint;
+            return Uri.TryCreate(value, UriKind.Absolute, out endpoint) &&
+                (endpoint.Scheme == Uri.UriSchemeHttp || endpoint.Scheme == Uri.UriSchemeHttps) &&
+                endpoint.IsLoopback &&
+                String.IsNullOrEmpty(endpoint.UserInfo);
         }
 
         public HashSet<string> GetAllowedProcessNames()
@@ -282,6 +289,91 @@ namespace CodexOpenPEHotkey.Windows
                 throw new ArgumentOutOfRangeException("Selected text range is invalid");
             }
             return fullText.Substring(0, start) + replacement + fullText.Substring(start + length);
+        }
+    }
+
+    public sealed class InlineTextBoundary
+    {
+        public string RequestText { get; private set; }
+
+        private readonly string leadingWhitespace;
+        private readonly string trailingWhitespace;
+
+        private InlineTextBoundary(string requestText, string leadingWhitespace, string trailingWhitespace)
+        {
+            RequestText = requestText;
+            this.leadingWhitespace = leadingWhitespace;
+            this.trailingWhitespace = trailingWhitespace;
+        }
+
+        public static InlineTextBoundary Create(string selectedText)
+        {
+            if (selectedText == null)
+            {
+                throw new ArgumentNullException("selectedText");
+            }
+            string requestText = selectedText.Trim();
+            if (requestText.Length == 0)
+            {
+                throw new InvalidOperationException("Prompt text must not be empty");
+            }
+            int start = 0;
+            while (start < selectedText.Length && Char.IsWhiteSpace(selectedText[start]))
+            {
+                start++;
+            }
+            int end = selectedText.Length;
+            while (end > start && Char.IsWhiteSpace(selectedText[end - 1]))
+            {
+                end--;
+            }
+            return new InlineTextBoundary(
+                requestText,
+                selectedText.Substring(0, start),
+                selectedText.Substring(end));
+        }
+
+        public string Restore(string enhancedText)
+        {
+            string normalized = (enhancedText ?? String.Empty).Trim();
+            if (normalized.Length == 0)
+            {
+                throw new InvalidOperationException("Enhanced prompt must not be empty");
+            }
+            return leadingWhitespace + normalized + trailingWhitespace;
+        }
+    }
+
+    public sealed class UndoableTextReplacement
+    {
+        public string UndoBaselineDocument { get; private set; }
+        public string FinalDocument { get; private set; }
+
+        private UndoableTextReplacement(string undoBaselineDocument, string finalDocument)
+        {
+            UndoBaselineDocument = undoBaselineDocument;
+            FinalDocument = finalDocument;
+        }
+
+        public static UndoableTextReplacement Create(
+            string document,
+            int start,
+            string displayedText,
+            string originalText,
+            string finalText)
+        {
+            if (document == null || displayedText == null || originalText == null || finalText == null ||
+                start < 0 || start + displayedText.Length > document.Length ||
+                !String.Equals(
+                    document.Substring(start, displayedText.Length),
+                    displayedText,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("The selected prompt changed before replacement");
+            }
+            string baseline = TextReplacement.Apply(document, start, displayedText.Length, originalText);
+            string finalDocument = TextReplacement.Apply(baseline, start, originalText.Length, finalText);
+            return new UndoableTextReplacement(baseline, finalDocument);
         }
     }
 
@@ -622,7 +714,7 @@ namespace CodexOpenPEHotkey.Windows
             this.configuration = configuration;
         }
 
-        public string Enhance(string prompt)
+        public string Enhance(string prompt, CancellationToken cancellationToken)
         {
             string token = CredentialStore.Read(CredentialStore.ServerTokenTarget);
             if (String.IsNullOrEmpty(token))
@@ -646,7 +738,7 @@ namespace CodexOpenPEHotkey.Windows
                     using (StringContent content = new StringContent(json, Encoding.UTF8, "application/json"))
                     {
                         HttpResponseMessage response = client
-                            .PostAsync(configuration.Endpoint, content)
+                            .PostAsync(configuration.Endpoint, content, cancellationToken)
                             .GetAwaiter()
                             .GetResult();
                         string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -662,7 +754,7 @@ namespace CodexOpenPEHotkey.Windows
                         {
                             throw new InvalidOperationException("OpenPE returned an empty enhanced_prompt");
                         }
-                        return value.ToString().Trim();
+                        return value.ToString();
                     }
                 }
             }
@@ -678,6 +770,9 @@ namespace CodexOpenPEHotkey.Windows
         private readonly int startOffset;
         private string displayedText;
         private string expectedDocument;
+
+        [DllImport("user32.dll")]
+        private static extern uint GetClipboardSequenceNumber();
 
         private InlineSelectionSlot(
             AutomationElement element,
@@ -743,7 +838,38 @@ namespace CodexOpenPEHotkey.Windows
 
         public bool ReplaceFinal(string text)
         {
-            return Replace(text, false, true);
+            string currentDocument;
+            TextPattern currentTextPattern;
+            ValuePattern currentValuePattern;
+            if (!TryGetPatterns(out currentTextPattern, out currentValuePattern, out currentDocument) ||
+                !String.Equals(currentDocument, expectedDocument, StringComparison.Ordinal) ||
+                !OwnsSelection(currentTextPattern))
+            {
+                return false;
+            }
+
+            UndoableTextReplacement replacement;
+            try
+            {
+                replacement = UndoableTextReplacement.Create(
+                    currentDocument,
+                    startOffset,
+                    displayedText,
+                    OriginalText,
+                    text);
+                currentValuePattern.SetValue(replacement.UndoBaselineDocument);
+                expectedDocument = replacement.UndoBaselineDocument;
+                displayedText = OriginalText;
+                if (!SelectRange(startOffset, OriginalText.Length, false))
+                {
+                    return false;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+            return PasteFinalText(text, replacement.FinalDocument);
         }
 
         public bool RestoreOriginal(bool updateSelection)
@@ -802,6 +928,74 @@ namespace CodexOpenPEHotkey.Windows
             {
                 Rollback(previousDocument);
                 return false;
+            }
+        }
+
+        private bool PasteFinalText(string text, string finalDocument)
+        {
+            IDataObject clipboardSnapshot = null;
+            bool snapshotCaptured = false;
+            uint ownedSequence = 0;
+            try
+            {
+                clipboardSnapshot = Clipboard.GetDataObject();
+                snapshotCaptured = true;
+                Clipboard.SetText(text);
+                ownedSequence = GetClipboardSequenceNumber();
+                SendKeys.SendWait("^v");
+
+                DateTime deadline = DateTime.UtcNow.AddSeconds(1);
+                while (DateTime.UtcNow < deadline)
+                {
+                    string currentDocument;
+                    TextPattern textPattern;
+                    ValuePattern valuePattern;
+                    if (TryGetPatterns(out textPattern, out valuePattern, out currentDocument) &&
+                        String.Equals(currentDocument, finalDocument, StringComparison.Ordinal) &&
+                        SelectRange(startOffset + text.Length, 0, true))
+                    {
+                        expectedDocument = finalDocument;
+                        displayedText = text;
+                        RestoreClipboardIfOwned(clipboardSnapshot, snapshotCaptured, ownedSequence);
+                        return true;
+                    }
+                    Thread.Sleep(20);
+                }
+                RestoreClipboardIfOwned(clipboardSnapshot, snapshotCaptured, ownedSequence);
+                return false;
+            }
+            catch
+            {
+                if (ownedSequence != 0)
+                {
+                    RestoreClipboardIfOwned(clipboardSnapshot, snapshotCaptured, ownedSequence);
+                }
+                return false;
+            }
+        }
+
+        private static void RestoreClipboardIfOwned(
+            IDataObject snapshot,
+            bool snapshotCaptured,
+            uint ownedSequence)
+        {
+            if (!snapshotCaptured || GetClipboardSequenceNumber() != ownedSequence)
+            {
+                return;
+            }
+            try
+            {
+                if (snapshot == null)
+                {
+                    Clipboard.Clear();
+                }
+                else
+                {
+                    Clipboard.SetDataObject(snapshot, true);
+                }
+            }
+            catch
+            {
             }
         }
 
@@ -929,12 +1123,54 @@ namespace CodexOpenPEHotkey.Windows
     internal sealed class ActiveSession
     {
         public InlineSelectionSlot Slot;
+        public InlineTextBoundary TextBoundary;
         public IntPtr ExpectedWindow;
         public int ExpectedProcessId;
         public DateTime StartedAt;
         public int FrameIndex;
         public bool InlineActive;
         public System.Windows.Forms.Timer Timer;
+        private readonly object cancellationLock = new object();
+        private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
+        private bool cancellationDisposed;
+
+        public CancellationToken RequestToken
+        {
+            get
+            {
+                lock (cancellationLock)
+                {
+                    if (cancellationDisposed)
+                    {
+                        throw new ObjectDisposedException("ActiveSession");
+                    }
+                    return cancellation.Token;
+                }
+            }
+        }
+
+        public void RequestCancellation()
+        {
+            lock (cancellationLock)
+            {
+                if (!cancellationDisposed)
+                {
+                    cancellation.Cancel();
+                }
+            }
+        }
+
+        public void CompleteRequest()
+        {
+            lock (cancellationLock)
+            {
+                if (!cancellationDisposed)
+                {
+                    cancellation.Dispose();
+                    cancellationDisposed = true;
+                }
+            }
+        }
     }
 
     internal sealed class HotKeyWindow : NativeWindow, IDisposable
@@ -1054,8 +1290,8 @@ namespace CodexOpenPEHotkey.Windows
         {
             if (activeSession != null)
             {
-                Diagnostics.Log("ignored " + hotKeyDisplayName + " while a request is active");
-                System.Media.SystemSounds.Beep.Play();
+                CancelActiveSession();
+                Diagnostics.Log("enhancement request cancelled by " + hotKeyDisplayName);
                 return;
             }
 
@@ -1077,9 +1313,10 @@ namespace CodexOpenPEHotkey.Windows
                 {
                     throw new InvalidOperationException("Focused text control does not belong to the foreground application");
                 }
-                string prompt = slot.OriginalText.Trim();
+                InlineTextBoundary textBoundary = InlineTextBoundary.Create(slot.OriginalText);
                 ActiveSession session = new ActiveSession();
                 session.Slot = slot;
+                session.TextBoundary = textBoundary;
                 session.ExpectedWindow = foregroundWindow;
                 session.ExpectedProcessId = processId;
                 session.StartedAt = DateTime.UtcNow;
@@ -1095,6 +1332,7 @@ namespace CodexOpenPEHotkey.Windows
                 session.Timer.Tick += delegate { UpdateProgress(session); };
                 session.Timer.Start();
                 activeSession = session;
+                CancellationToken requestToken = session.RequestToken;
 
                 ThreadPool.QueueUserWorkItem(delegate
                 {
@@ -1102,11 +1340,15 @@ namespace CodexOpenPEHotkey.Windows
                     Exception failure = null;
                     try
                     {
-                        enhanced = client.Enhance(prompt);
+                        enhanced = client.Enhance(textBoundary.RequestText, requestToken);
                     }
                     catch (Exception error)
                     {
                         failure = error;
+                    }
+                    finally
+                    {
+                        session.CompleteRequest();
                     }
                     try
                     {
@@ -1165,9 +1407,22 @@ namespace CodexOpenPEHotkey.Windows
             }
             StopTimer(session);
 
+            string finalPrompt = null;
             if (failure == null && !String.IsNullOrWhiteSpace(enhanced))
             {
-                if (session.InlineActive && IsExpectedForeground(session) && session.Slot.ReplaceFinal(enhanced))
+                try
+                {
+                    finalPrompt = session.TextBoundary.Restore(enhanced);
+                }
+                catch (Exception error)
+                {
+                    failure = error;
+                }
+            }
+
+            if (failure == null && finalPrompt != null)
+            {
+                if (session.InlineActive && IsExpectedForeground(session) && session.Slot.ReplaceFinal(finalPrompt))
                 {
                     Diagnostics.Log("enhanced text applied inline");
                 }
@@ -1177,7 +1432,7 @@ namespace CodexOpenPEHotkey.Windows
                     {
                         session.Slot.RestoreDocumentIfUnchanged();
                     }
-                    bool copied = TrySetClipboardText(enhanced);
+                    bool copied = TrySetClipboardText(finalPrompt);
                     Diagnostics.Log(copied
                         ? "enhanced text copied; inline replacement skipped"
                         : "inline replacement skipped and clipboard was unavailable");
@@ -1207,6 +1462,7 @@ namespace CodexOpenPEHotkey.Windows
                 return;
             }
             StopTimer(session);
+            session.RequestCancellation();
             if (session.InlineActive)
             {
                 session.Slot.RestoreDocumentIfUnchanged();
@@ -1310,7 +1566,7 @@ namespace CodexOpenPEHotkey.Windows
                 RuntimeConfiguration configuration = RuntimeConfiguration.Load(AppPaths.ConfigFile);
                 using (HotKeyApplication application = new HotKeyApplication(configuration))
                 {
-                    UpdateChecker.Schedule("0.4.0");
+                    UpdateChecker.Schedule("0.5.0");
                     Application.Run(application);
                 }
             }
@@ -1341,9 +1597,9 @@ namespace CodexOpenPEHotkey.Windows
     internal static class UpdateChecker
     {
         private const string LatestReleaseUrl =
-            "https://api.github.com/repos/ChrysFu-FndVent/codex-openpe-hotkey/releases/latest";
+            "https://api.github.com/repos/ChrysFu/codex-openpe-hotkey/releases/latest";
         private const string ReleasesUrl =
-            "https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/releases/latest";
+            "https://github.com/ChrysFu/codex-openpe-hotkey/releases/latest";
         private static readonly string LastCheckFile = Path.Combine(AppPaths.DataDirectory, "last-update-check.txt");
 
         public static void Schedule(string currentVersion)
@@ -1427,6 +1683,17 @@ namespace CodexOpenPEHotkey.Windows
             Expect(
                 TextReplacement.Apply("before prompt after", 7, 6, "better") == "before better after",
                 "Text replacement preserves surrounding content");
+            UndoableTextReplacement undoable = UndoableTextReplacement.Create(
+                "before [OpenPE] after", 7, "[OpenPE]", "prompt", "improved prompt");
+            Expect(undoable.UndoBaselineDocument == "before prompt after",
+                "Undo baseline restores the originally selected prompt");
+            Expect(undoable.FinalDocument == "before improved prompt after",
+                "Undoable final replacement preserves surrounding composer text");
+            InlineTextBoundary boundary = InlineTextBoundary.Create("\r\n  original prompt  \r\n");
+            Expect(boundary.RequestText == "original prompt",
+                "Request text excludes selection boundary whitespace");
+            Expect(boundary.Restore("improved prompt") == "\r\n  improved prompt  \r\n",
+                "Final replacement preserves CRLF selection boundaries");
             RuntimeConfiguration configuration = new RuntimeConfiguration();
             configuration.AllowedProcessNames = "Codex, ChatGPT.exe";
             HashSet<string> names = configuration.GetAllowedProcessNames();
@@ -1441,6 +1708,14 @@ namespace CodexOpenPEHotkey.Windows
             ExpectThrows(delegate { HotKeyBinding.Parse("Alt+Escape"); }, "Unsupported Windows key is rejected");
             ExpectThrows(delegate { HotKeyBinding.Parse("Alt+Option+Q"); },
                 "Duplicate Windows modifier alias is rejected");
+            Expect(RuntimeConfiguration.IsSafeEndpoint("http://127.0.0.1:18980/v1/prompt-enhance"),
+                "Windows loopback endpoint is accepted");
+            Expect(RuntimeConfiguration.IsSafeEndpoint("http://[::1]:18980/v1/prompt-enhance"),
+                "Windows IPv6 loopback endpoint is accepted");
+            Expect(!RuntimeConfiguration.IsSafeEndpoint("https://example.com/v1/prompt-enhance"),
+                "Windows remote endpoint is rejected");
+            Expect(!RuntimeConfiguration.IsSafeEndpoint("http://token@127.0.0.1:18980/v1/prompt-enhance"),
+                "Windows endpoint with embedded credentials is rejected");
             Console.WriteLine("All Windows core self-tests passed");
         }
 

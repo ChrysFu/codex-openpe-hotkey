@@ -87,7 +87,18 @@ catch {
 }
 
 if (Test-Path -LiteralPath $shortcut) {
-    Write-Host "Startup shortcut: present"
+    $shell = New-Object -ComObject WScript.Shell
+    $startupEntry = $shell.CreateShortcut($shortcut)
+    $expectedTarget = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $expectedStartScript = Join-Path (Get-OpenPEInstallDirectory) "start.ps1"
+    if (-not [string]::Equals($startupEntry.TargetPath, $expectedTarget, [StringComparison]::OrdinalIgnoreCase) -or
+        $startupEntry.Arguments.IndexOf($expectedStartScript, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        Write-Host "Startup shortcut: stale target or arguments"
+        $failed = $true
+    }
+    else {
+        Write-Host "Startup shortcut: current installed helper"
+    }
 }
 else {
     Write-Host "Startup shortcut: missing"

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct RuntimeConfiguration: Equatable {
@@ -15,7 +16,7 @@ public struct RuntimeConfiguration: Equatable {
     public init(environment: [String: String], localeIdentifier: String, userName: String) throws {
         let endpointValue = environment["OPENPE_ENDPOINT"] ?? Self.defaultEndpoint.absoluteString
         guard let endpoint = URL(string: endpointValue),
-              endpoint.scheme == "http" || endpoint.scheme == "https" else {
+              Self.isLoopbackHTTPURL(endpoint) else {
             throw ConfigurationError.invalidEndpoint(endpointValue)
         }
 
@@ -58,6 +59,29 @@ public struct RuntimeConfiguration: Equatable {
             environment["OPENPE_HOTKEY"] ?? HotKeyShortcut.defaultMacOS.displayName
         )
     }
+
+    private static func isLoopbackHTTPURL(_ url: URL) -> Bool {
+        guard url.scheme == "http" || url.scheme == "https",
+              url.user == nil,
+              url.password == nil,
+              let host = url.host?.lowercased() else {
+            return false
+        }
+        if host == "localhost" { return true }
+
+        var ipv4 = in_addr()
+        if host.withCString({ inet_pton(AF_INET, $0, &ipv4) }) == 1 {
+            return UInt8(truncatingIfNeeded: UInt32(bigEndian: ipv4.s_addr) >> 24) == 127
+        }
+
+        var ipv6 = in6_addr()
+        if host.withCString({ inet_pton(AF_INET6, $0, &ipv6) }) == 1 {
+            return withUnsafeBytes(of: &ipv6) { bytes in
+                bytes.dropLast().allSatisfy { $0 == 0 } && bytes.last == 1
+            }
+        }
+        return false
+    }
 }
 
 public enum ConfigurationError: LocalizedError, Equatable {
@@ -68,7 +92,7 @@ public enum ConfigurationError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidEndpoint(let value):
-            return "Invalid OPENPE_ENDPOINT: \(value)"
+            return "OPENPE_ENDPOINT must be an absolute loopback HTTP URL without embedded credentials: \(value)"
         case .invalidTimeout(let value):
             return "Invalid OPENPE_HOTKEY_TIMEOUT_SECONDS: \(value)"
         case .noAllowedBundleIdentifiers:

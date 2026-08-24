@@ -44,12 +44,11 @@ final class OpenPEClient {
 
             do {
                 let response = try JSONDecoder().decode(EnhancementResponse.self, from: data)
-                let enhanced = response.enhancedPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !enhanced.isEmpty else {
+                guard !response.enhancedPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     completion(.failure(OpenPEClientError.emptyEnhancedPrompt))
                     return
                 }
-                completion(.success(enhanced))
+                completion(.success(response.enhancedPrompt))
             } catch {
                 completion(.failure(error))
             }

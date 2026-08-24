@@ -9,9 +9,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   macos:
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -42,6 +47,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -85,6 +91,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -96,6 +105,25 @@ jobs:
         run: |
           cd dist
           for checksum in *.sha256; do sha256sum -c "$checksum"; done
+      - name: Verify release asset set
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          expected=(
+            "Codex-OpenPE-Hotkey-$version-macOS-universal.dmg"
+            "Codex-OpenPE-Hotkey-$version-macOS-universal.dmg.sha256"
+            "Codex-OpenPE-Hotkey-$version-Windows-x64-Setup.exe"
+            "Codex-OpenPE-Hotkey-$version-Windows-x64-Setup.exe.sha256"
+          )
+          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "${#expected[@]}"
+          for asset in "${expected[@]}"; do test -f "dist/$asset"; done
+      - name: Attest release artifacts
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.sha256
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

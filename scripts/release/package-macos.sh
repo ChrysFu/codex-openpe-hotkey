@@ -95,15 +95,20 @@ mounted_bundle="$mount_point/OpenPE Hotkey.app"
 trap 'hdiutil detach -quiet "$mount_point" >/dev/null 2>&1 || true; rm -rf "$staging_root"' EXIT
 codesign --verify --deep --strict --verbose=2 "$mounted_bundle"
 gatekeeper_result="$staging_root/gatekeeper.txt"
-if spctl -a -vv --type execute "$mounted_bundle" 2>"$gatekeeper_result"; then
-  echo "Expected unsigned/ad-hoc release to require explicit user approval." >&2
-  cat "$gatekeeper_result" >&2
-  exit 1
-fi
-if ! grep -qi "rejected" "$gatekeeper_result"; then
-  echo "Gatekeeper did not return the expected rejected classification." >&2
-  cat "$gatekeeper_result" >&2
-  exit 1
+gatekeeper_status="$(spctl --status 2>&1 || true)"
+if printf '%s\n' "$gatekeeper_status" | grep -qi "disabled"; then
+  echo "Gatekeeper assessments are disabled; skipped unsigned distribution classification."
+else
+  if spctl -a -vv --type execute "$mounted_bundle" 2>"$gatekeeper_result"; then
+    echo "Expected unsigned/ad-hoc release to require explicit user approval." >&2
+    cat "$gatekeeper_result" >&2
+    exit 1
+  fi
+  if ! grep -qi "rejected" "$gatekeeper_result"; then
+    echo "Gatekeeper did not return the expected rejected classification." >&2
+    cat "$gatekeeper_result" >&2
+    exit 1
+  fi
 fi
 test -x "$mounted_bundle/Contents/Resources/openpe-server"
 test -x "$mounted_bundle/Contents/Resources/uninstall.sh"

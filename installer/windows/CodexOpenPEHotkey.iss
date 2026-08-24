@@ -1,7 +1,7 @@
 #define MyAppName "Codex OpenPE Hotkey"
-#define MyAppVersion "0.4.0"
+#define MyAppVersion "0.5.0"
 #define MyAppPublisher "Codex OpenPE Hotkey Contributors"
-#define MyAppURL "https://github.com/ChrysFu-FndVent/codex-openpe-hotkey"
+#define MyAppURL "https://github.com/ChrysFu/codex-openpe-hotkey"
 #define MyAppExeName "CodexOpenPEHotkey.Setup.exe"
 
 [Setup]
@@ -24,7 +24,7 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#MyAppName}
-VersionInfoVersion=0.4.0.0
+VersionInfoVersion=0.5.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} per-user installer
 VersionInfoProductName={#MyAppName}

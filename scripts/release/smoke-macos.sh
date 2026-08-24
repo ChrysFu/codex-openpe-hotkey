@@ -35,6 +35,11 @@ codesign --verify --deep --strict "$installed_app"
 [[ "$(lipo -archs "$server")" == *arm64* && "$(lipo -archs "$server")" == *x86_64* ]]
 test -f "$plugin_root/.agents/plugins/marketplace.json"
 test -f "$plugin_root/skills/codex-openpe-hotkey/SKILL.md"
+jq -e --arg version "$version" '
+  .name == "codex-openpe-hotkey" and
+  .version == $version and
+  .skills == "./skills/"
+' "$plugin_root/.codex-plugin/plugin.json" >/dev/null
 
 OPENPE_API_KEY="ci-placeholder-key" \
 OPENPE_SERVER_TOKEN="ci-server-token" \

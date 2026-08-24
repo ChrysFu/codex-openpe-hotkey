@@ -3,10 +3,10 @@
   <img src="assets/readme/codex-openpe-hotkey-banner.svg" alt="codex-openpe-hotkey project banner" width="100%" />
 </p>
 <p align="center">
-  <a href="https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ChrysFu-FndVent/codex-openpe-hotkey?style=for-the-badge&amp;logo=github" /></a>
-  <a href="https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/ChrysFu-FndVent/codex-openpe-hotkey?style=for-the-badge" /></a>
-  <a href="https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/search?l=C#"><img alt="Top language" src="https://img.shields.io/github/languages/top/ChrysFu-FndVent/codex-openpe-hotkey?style=for-the-badge" /></a>
-  <a href="https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/ChrysFu-FndVent/codex-openpe-hotkey?style=for-the-badge" /></a>
+  <a href="https://github.com/ChrysFu/codex-openpe-hotkey/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ChrysFu/codex-openpe-hotkey?style=for-the-badge&amp;logo=github" /></a>
+  <a href="https://github.com/ChrysFu/codex-openpe-hotkey/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/ChrysFu/codex-openpe-hotkey?style=for-the-badge" /></a>
+  <a href="https://github.com/ChrysFu/codex-openpe-hotkey/search?l=C#"><img alt="Top language" src="https://img.shields.io/github/languages/top/ChrysFu/codex-openpe-hotkey?style=for-the-badge" /></a>
+  <a href="https://github.com/ChrysFu/codex-openpe-hotkey/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/ChrysFu/codex-openpe-hotkey?style=for-the-badge" /></a>
 </p>
 <!-- README-ARCHITECT: visual-shell end -->
 
@@ -25,16 +25,16 @@ Inline prompt enhancement for Codex, triggered by a configurable desktop shortcu
 </p>
 
 <p>
-  <a href="https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ChrysFu-FndVent/codex-openpe-hotkey/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=24292F" alt="CI status" /></a>
-  <img src="https://img.shields.io/badge/version-0.4.0-0969DA?style=for-the-badge&labelColor=24292F" alt="Version 0.4.0" />
+  <a href="https://github.com/ChrysFu/codex-openpe-hotkey/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ChrysFu/codex-openpe-hotkey/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=24292F" alt="CI status" /></a>
+  <img src="https://img.shields.io/badge/version-0.5.0-0969DA?style=for-the-badge&labelColor=24292F" alt="Version 0.5.0" />
   <img src="https://img.shields.io/badge/macOS-13%2B-24292F?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 13 or later" />
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white&labelColor=24292F" alt="Windows 10 or 11" />
   <img src="https://img.shields.io/badge/Codex-Plugin%20%2B%20Skill-0969DA?style=for-the-badge&logo=openai&logoColor=white&labelColor=24292F" alt="Codex plugin and Skill" />
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/ChrysFu-FndVent/codex-openpe-hotkey?style=for-the-badge&color=1A7F37&labelColor=24292F" alt="MIT License" /></a>
-  <a href="https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/stargazers"><img src="https://img.shields.io/github/stars/ChrysFu-FndVent/codex-openpe-hotkey?style=for-the-badge&color=9A6700&labelColor=24292F" alt="GitHub stars" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ChrysFu/codex-openpe-hotkey?style=for-the-badge&color=1A7F37&labelColor=24292F" alt="MIT License" /></a>
+  <a href="https://github.com/ChrysFu/codex-openpe-hotkey/stargazers"><img src="https://img.shields.io/github/stars/ChrysFu/codex-openpe-hotkey?style=for-the-badge&color=9A6700&labelColor=24292F" alt="GitHub stars" /></a>
 </p>
 
-[下载 Release](https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/releases/latest) · [演示](#zh-demo) · [快速使用](#zh-usage) · [一键安装](#zh-release-install) · [自定义快捷键](#zh-hotkey) · [English](#english)
+[下载 Release](https://github.com/ChrysFu/codex-openpe-hotkey/releases/latest) · [演示](#zh-demo) · [快速使用](#zh-usage) · [一键安装](#zh-release-install) · [自定义快捷键](#zh-hotkey) · [English](#english)
 
 </div>
 
@@ -55,6 +55,7 @@ Select a prompt in the Codex desktop composer and press a global hotkey to enhan
 | **Runtime shape** | No floating window, Dock/taskbar icon, menu bar item, or system tray icon |
 | **Local path** | Platform helper → `127.0.0.1:18980` → openPE → OpenAI-compatible gateway |
 | **Credential storage** | macOS Keychain · Windows Credential Manager |
+| **Cancel / undo** | Press the enhancement shortcut again to cancel · `Command+Z` / `Ctrl+Z` restores the original prompt after completion |
 
 Default shortcuts:
 
@@ -67,15 +68,15 @@ Default shortcuts:
 
 ### 📦 One-Click Installation from Releases
 
-Open [GitHub Releases](https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/releases/latest) and download the installer for your system. Each installer bundles the pinned `openpe-server`, Codex Plugin/Skill, and platform helper. Regular users do not need Git, Go, Swift, or manual scripts.
+Open [GitHub Releases](https://github.com/ChrysFu/codex-openpe-hotkey/releases/latest) and download the installer for your system. Each installer bundles the pinned `openpe-server`, Codex Plugin/Skill, and platform helper. Regular users do not need Git, Go, Swift, or manual scripts.
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.4.0-macOS-universal.dmg` | Open the DMG and double-click `OpenPE Hotkey.app`; it copies itself to `~/Applications` and opens the setup wizard |
-| **Windows x64** | `Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe` | Run the EXE and follow the per-user installer; administrator privileges are not required |
+| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg` | Open the DMG and double-click `OpenPE Hotkey.app`; it copies itself to `~/Applications` and opens the setup wizard |
+| **Windows x64** | `Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe` | Run the EXE and follow the per-user installer; administrator privileges are not required |
 
 > [!WARNING]
-> `v0.4.0` is not signed with an Apple Developer ID or Windows code-signing certificate. Download it only from this repository's GitHub Release and verify the matching `.sha256` file first.
+> `v0.5.0` is not signed with an Apple Developer ID or Windows code-signing certificate. Download it only from this repository's GitHub Release and verify the matching `.sha256` file first.
 
 <details>
 <summary><strong>Verify SHA-256</strong></summary>
@@ -83,14 +84,14 @@ Open [GitHub Releases](https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/re
 macOS, with the installer and `.sha256` file in the same directory:
 
 ```bash
-shasum -a 256 -c Codex-OpenPE-Hotkey-0.4.0-macOS-universal.dmg.sha256
+shasum -a 256 -c Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg.sha256
 ```
 
 Windows PowerShell:
 
 ```powershell
-Get-FileHash .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe -Algorithm SHA256
-Get-Content .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe.sha256
+Get-FileHash .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe -Algorithm SHA256
+Get-Content .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe.sha256
 ```
 
 The two hash values must match exactly.
@@ -102,7 +103,7 @@ The two hash values must match exactly.
 1. If macOS blocks the app, open **System Settings → Privacy & Security**, find `OpenPE Hotkey.app` in the Security section, click **Open Anyway**, authenticate, and confirm the second prompt.
 2. Enter the OpenAI-compatible API key, API base URL, model, and shortcut in the wizard. The default is `Option+Q`. The API key is written only to macOS Keychain.
 3. Click **Install**. The wizard installs the bundled Codex Plugin/Skill, creates background LaunchAgents, starts openPE, and checks `/healthz`.
-4. Enable `OpenPE Hotkey` under **System Settings → Privacy & Security → Accessibility**. macOS may request authorization again after an unsigned update.
+4. If the helper is not already authorized, enable `OpenPE Hotkey` under **System Settings → Privacy & Security → Accessibility**. The wizard does not reopen this setting when permission is already available; an unsigned update may still require authorization again.
 5. To reconfigure later, run:
 
    ```bash
@@ -154,7 +155,9 @@ On both platforms, finish by selecting a prompt in the real Codex composer and p
 | --- | --- |
 | **Inline enhancement**: works directly in the selected range with no extra interface | **Selection ownership**: stops unsafe injection after focus, window, or selection changes |
 | **Visible progress**: shows stage, animation, and elapsed seconds | **Failure recovery**: restores source text when possible and falls back to the clipboard |
-| **Cross-platform hotkeys**: Carbon and Win32 `RegisterHotKey` | **Local boundary**: accepts only loopback endpoints and uses bearer authentication |
+| **Cancel in place**: press the same shortcut again while generation is active | **Single-step undo**: one `Command+Z` / `Ctrl+Z` restores the original selected prompt |
+| **Boundary preservation**: retains selected spaces and LF/CRLF line endings | **Clipboard ownership**: never overwrites clipboard content changed by another app during replacement |
+| **Cross-platform hotkeys**: Carbon and Win32 `RegisterHotKey` | **Local boundary**: accepts only credential-free loopback endpoints and uses bearer authentication |
 | **Custom shortcuts**: combines modifiers with letters, digits, or function keys | **Codex plugin workflow**: the Skill supports install, diagnosis, validation, and removal |
 | **Update reminder**: checks GitHub Releases at most once per day without auto-installing | **Reproducible release**: pins bundled openPE to a recorded upstream commit and publishes SHA-256 files |
 
@@ -184,9 +187,10 @@ The GIF above accelerates the three real progress stages inside the full Codex c
 2. Select the complete prompt you want to improve.
 3. Press the shortcut shown by the status script. The defaults are `Option+Q` on macOS and `Alt+Q` on Windows.
 4. Keep the Codex window and selection unchanged.
-5. Wait for the inline progress text to be replaced by the enhanced prompt.
+5. Wait for the inline progress text to be replaced by the enhanced prompt. To cancel an active generation, press the same enhancement shortcut again; the helper stops the request and restores the original text only if it still owns the selected range.
+6. To undo the newly generated prompt, keep the composer focused and press `Command+Z`; on Windows, press `Ctrl+Z`. The originally selected prompt will be restored.
 
-If the window or selection changes during processing, the helper avoids writing into the wrong location and restores the original text when possible. A successful inline replacement restores the previous clipboard; when safe write-back is impossible, the enhanced result remains on the clipboard.
+If the window or selection changes during processing, the helper avoids writing into the wrong location and restores the original text when possible. Selected leading/trailing spaces and line endings are preserved. A successful inline replacement restores the previous clipboard only while the transaction still owns it; when safe write-back is impossible, the enhanced result remains on the clipboard.
 
 <a id="en-setup-flow"></a>
 
@@ -202,7 +206,7 @@ For regular users, prefer [One-Click Installation from Releases](#en-release-ins
 1. Add the public GitHub Marketplace and install the plugin from a terminal:
 
    ```bash
-   codex plugin marketplace add ChrysFu-FndVent/codex-openpe-hotkey --ref main
+   codex plugin marketplace add ChrysFu/codex-openpe-hotkey --ref main
    codex plugin add codex-openpe-hotkey@codex-openpe-hotkey
    ```
 
@@ -224,7 +228,7 @@ For manual setup, clone the repository and run the platform commands under [Gett
 | Check | What the user must confirm |
 | --- | --- |
 | **Codex version** | `codex plugin --help` lists `add`, `list`, and `marketplace`; update Codex desktop first if those commands are missing |
-| **Codex plugin** | `codex plugin list` shows `codex-openpe-hotkey@codex-openpe-hotkey` as `installed, enabled`, with a version matching the current release (currently `0.4.0`) |
+| **Codex plugin** | `codex plugin list` shows `codex-openpe-hotkey@codex-openpe-hotkey` as `installed, enabled`, with a version matching the current release (currently `0.5.0`) |
 | **API key** | Enter it only in the local script's secure prompt; macOS stores it in Keychain and Windows stores it in Credential Manager |
 | **System permission** | On macOS, add and enable `OpenPE Hotkey.app` only when `scripts/status.sh` reports `accessibility: unavailable`; do not repeatedly reopen System Settings |
 | **Hotkey conflict** | If `Option+Q` or `Alt+Q` is already owned, choose another modified shortcut before rerunning the status check |
@@ -338,14 +342,14 @@ The default output is `~/go/bin/openpe-server` on macOS and `%USERPROFILE%\go\bi
 With Git:
 
 ```bash
-git clone https://github.com/ChrysFu-FndVent/codex-openpe-hotkey.git
+git clone https://github.com/ChrysFu/codex-openpe-hotkey.git
 cd codex-openpe-hotkey
 ```
 
 Windows PowerShell:
 
 ```powershell
-git clone https://github.com/ChrysFu-FndVent/codex-openpe-hotkey.git
+git clone https://github.com/ChrysFu/codex-openpe-hotkey.git
 Set-Location .\codex-openpe-hotkey
 ```
 
@@ -356,7 +360,7 @@ Alternatively, choose **Code → Download ZIP** on the GitHub repository page, e
 To install the plugin from source:
 
 ```bash
-codex plugin marketplace add ChrysFu-FndVent/codex-openpe-hotkey --ref main
+codex plugin marketplace add ChrysFu/codex-openpe-hotkey --ref main
 codex plugin add codex-openpe-hotkey@codex-openpe-hotkey
 ```
 
@@ -462,7 +466,8 @@ The macOS configuration is written to `~/.config/openpe/.env` by default. Set th
 - Responds only to desktop applications in the platform allowlist by default.
 - Stores the API key and server token in macOS Keychain or Windows Credential Manager.
 - Does not place secrets in the repository, JSON, `.env`, plist, shortcut, or command line.
-- Accepts only a loopback client endpoint and verifies `/v1/info` with the bearer token.
+- Accepts only a loopback client endpoint without URL-embedded credentials and verifies `/v1/info` with the bearer token.
+- Restores a clipboard snapshot only while its change counter/sequence number still belongs to the active replacement, so a newer user or application copy is preserved.
 - Verifies command line or executable path before stopping a PID, reducing the risk of terminating a reused PID.
 
 <a id="en-troubleshooting"></a>
@@ -477,6 +482,8 @@ The macOS configuration is written to `~/.config/openpe/.env` by default. Set th
 | Windows only plays a beep | Confirm the actual process name is in `AllowedProcessNames` |
 | Progress stops or original text returns | Check local service health, gateway model availability, and timeouts |
 | Result is not applied inline | Focus or selection ownership changed; inspect the clipboard for the enhanced prompt |
+| Cancel an active generation | Press the configured enhancement shortcut a second time; no additional Escape listener is installed |
+| Undo the completed enhancement | Keep the composer focused and press `Command+Z` on macOS or `Ctrl+Z` on Windows |
 
 Log locations:
 
@@ -509,7 +516,7 @@ dotnet build .\windows\CodexOpenPEHotkey.Setup.csproj -c Release
 .\scripts\windows\validate.ps1
 ```
 
-GitHub Actions builds and validates the platform implementations on separate macOS and Windows runners. A real Codex composer hotkey test is still required on both platforms before release because automated checks cannot replace operating-system focus, Accessibility, or UI Automation validation.
+GitHub Actions builds and validates the platform implementations on separate macOS and Windows runners, smoke-tests clean install/startup/health/uninstall, verifies the exact Release asset set, and publishes build provenance attestations. A real Codex composer test must still cover progress, cancellation, final replacement, and undo on both platforms because hosted runners cannot replace an interactive Accessibility/UI Automation session. The source-backed competitive research for v0.5.0 is in [`docs/research/competitive-practices-2026-08.md`](docs/research/competitive-practices-2026-08.md).
 
 <a id="en-structure"></a>
 
@@ -566,6 +573,7 @@ Released under the [MIT License](LICENSE).
 | **运行形态** | 无悬浮窗、无 Dock/任务栏图标、无菜单栏/系统托盘图标 |
 | **本地链路** | 平台后台程序 → `127.0.0.1:18980` → openPE → OpenAI-compatible 网关 |
 | **凭据存储** | macOS Keychain · Windows Credential Manager |
+| **取消 / 撤回** | 生成时再次按优化快捷键可取消 · 完成后用 `Command+Z` / `Ctrl+Z` 恢复原指令 |
 
 默认快捷键：
 
@@ -578,15 +586,15 @@ Released under the [MIT License](LICENSE).
 
 ### 📦 从 Release 一键安装
 
-前往 [GitHub Releases](https://github.com/ChrysFu-FndVent/codex-openpe-hotkey/releases/latest)，下载与系统对应的安装包。安装包已内置固定版本的 `openpe-server`、Codex Plugin/Skill 和平台 Helper；普通用户不需要安装 Git、Go、Swift 或手动运行脚本。
+前往 [GitHub Releases](https://github.com/ChrysFu/codex-openpe-hotkey/releases/latest)，下载与系统对应的安装包。安装包已内置固定版本的 `openpe-server`、Codex Plugin/Skill 和平台 Helper；普通用户不需要安装 Git、Go、Swift 或手动运行脚本。
 
 | 平台 | 下载文件 | 安装步骤 |
 | --- | --- | --- |
-| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.4.0-macOS-universal.dmg` | 打开 DMG，双击 `OpenPE Hotkey.app`；应用会复制到 `~/Applications` 并启动配置向导 |
-| **Windows x64** | `Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe` | 双击 EXE，按安装器提示完成当前用户安装；无需管理员权限 |
+| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg` | 打开 DMG，双击 `OpenPE Hotkey.app`；应用会复制到 `~/Applications` 并启动配置向导 |
+| **Windows x64** | `Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe` | 双击 EXE，按安装器提示完成当前用户安装；无需管理员权限 |
 
 > [!WARNING]
-> `v0.4.0` 没有 Apple Developer ID 或 Windows 代码签名证书。请只从本仓库的 GitHub Release 下载，并先核对同一 Release 中的 `.sha256` 文件。
+> `v0.5.0` 没有 Apple Developer ID 或 Windows 代码签名证书。请只从本仓库的 GitHub Release 下载，并先核对同一 Release 中的 `.sha256` 文件。
 
 <details>
 <summary><strong>核对 SHA-256</strong></summary>
@@ -594,14 +602,14 @@ Released under the [MIT License](LICENSE).
 macOS（安装包与 `.sha256` 文件位于同一目录）：
 
 ```bash
-shasum -a 256 -c Codex-OpenPE-Hotkey-0.4.0-macOS-universal.dmg.sha256
+shasum -a 256 -c Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg.sha256
 ```
 
 Windows PowerShell：
 
 ```powershell
-Get-FileHash .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe -Algorithm SHA256
-Get-Content .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe.sha256
+Get-FileHash .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe -Algorithm SHA256
+Get-Content .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe.sha256
 ```
 
 两行哈希值必须完全一致。
@@ -613,7 +621,7 @@ Get-Content .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe.sha256
 1. 如果 macOS 阻止启动，打开 **系统设置 → 隐私与安全性**，在“安全性”区域找到 `OpenPE Hotkey.app`，点击 **仍要打开**，验证后再次确认打开。
 2. 在配置向导中填写 OpenAI-compatible API key、API base URL、模型和快捷键；默认快捷键为 `Option+Q`。API key 只会写入 macOS Keychain。
 3. 点击 **Install**。向导会安装内置 Codex Plugin/Skill、创建后台 LaunchAgent、启动 openPE 并检查 `/healthz`。
-4. 在 **系统设置 → 隐私与安全性 → 辅助功能** 中启用 `OpenPE Hotkey`。未签名版本更新后，macOS 可能要求重新授权一次。
+4. 如果 Helper 尚未获得权限，请在 **系统设置 → 隐私与安全性 → 辅助功能** 中启用 `OpenPE Hotkey`。权限已可用时，向导不会重复打开该设置；未签名版本更新后仍可能需要重新授权一次。
 5. 需要重新配置时运行：
 
    ```bash
@@ -665,7 +673,9 @@ Get-Content .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe.sha256
 | --- | --- |
 | **输入框内优化**：直接处理选区，不显示额外界面 | **选区所有权保护**：焦点、窗口或选区变化后停止错误注入 |
 | **可见生成进度**：展示阶段、动画和已用秒数 | **失败恢复**：失败或超时尽力恢复原文，必要时回退到剪贴板 |
-| **双平台快捷键**：Carbon 与 Win32 `RegisterHotKey` | **本地安全边界**：只连接 loopback，并使用 bearer token |
+| **原地取消**：生成期间再次按同一快捷键即可取消 | **单步撤回**：一次 `Command+Z` / `Ctrl+Z` 恢复原来选中的指令 |
+| **边界保留**：保留选区首尾空格及 LF/CRLF 换行 | **剪贴板所有权**：替换期间其他应用更新剪贴板时不会被旧快照覆盖 |
+| **双平台快捷键**：Carbon 与 Win32 `RegisterHotKey` | **本地安全边界**：只连接不含内嵌凭据的 loopback endpoint，并使用 bearer token |
 | **快捷键可自定义**：支持修饰键与字母、数字、功能键组合 | **Codex 插件工作流**：Skill 协助安装、诊断、验证和卸载 |
 | **版本提醒**：每天最多检查一次 GitHub Release，不自动安装 | **可复现发布**：内置 openPE 固定到记录的上游 commit，并提供 SHA-256 |
 
@@ -695,9 +705,10 @@ Get-Content .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe.sha256
 2. 选中需要优化的完整提示词。
 3. 按状态脚本显示的快捷键。默认值为 macOS `Option+Q`、Windows `Alt+Q`。
 4. 保持 Codex 窗口和选区不变。
-5. 等待输入框内的动态进度被优化结果替换。
+5. 等待输入框内的动态进度被优化结果替换。如需取消正在进行的生成，再按一次相同的优化快捷键；后台程序会停止请求，并且仅在仍拥有当前选区时恢复原文。
+6. 如果希望撤回新生成的指令，请保持输入框处于焦点状态并按 `Command+Z`；Windows 用户按 `Ctrl+Z`，即可返回本次优化前所选中的原指令。
 
-如果处理期间切换窗口或改变选区，后台程序会避免向错误位置写入，并在可能时恢复原文。原地替换成功时会恢复操作前的剪贴板；无法安全写回时，优化结果会保留在剪贴板中。
+如果处理期间切换窗口或改变选区，后台程序会避免向错误位置写入，并在可能时恢复原文。选区首尾空格和换行会被保留。原地替换成功时，只有剪贴板仍属于本次事务才会恢复操作前的内容；无法安全写回时，优化结果会保留在剪贴板中。
 
 <a id="zh-setup-flow"></a>
 
@@ -713,7 +724,7 @@ Get-Content .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe.sha256
 1. 在终端中从公开 GitHub 仓库添加 Marketplace 并安装插件：
 
    ```bash
-   codex plugin marketplace add ChrysFu-FndVent/codex-openpe-hotkey --ref main
+   codex plugin marketplace add ChrysFu/codex-openpe-hotkey --ref main
    codex plugin add codex-openpe-hotkey@codex-openpe-hotkey
    ```
 
@@ -735,7 +746,7 @@ Get-Content .\Codex-OpenPE-Hotkey-0.4.0-Windows-x64-Setup.exe.sha256
 | 项目 | 用户需要确认的事项 |
 | --- | --- |
 | **Codex 版本** | `codex plugin --help` 应能看到 `add`、`list` 和 `marketplace`；若没有，请先更新 Codex 桌面版 |
-| **Codex 插件** | `codex plugin list` 应显示 `codex-openpe-hotkey@codex-openpe-hotkey` 为 `installed, enabled`，版本应与当前发布版一致（当前为 `0.4.0`） |
+| **Codex 插件** | `codex plugin list` 应显示 `codex-openpe-hotkey@codex-openpe-hotkey` 为 `installed, enabled`，版本应与当前发布版一致（当前为 `0.5.0`） |
 | **API key** | 只在本机脚本的安全提示中输入；macOS 保存到 Keychain，Windows 保存到 Credential Manager |
 | **系统权限** | macOS 仅在 `scripts/status.sh` 报告 `accessibility: unavailable` 时添加并启用 `OpenPE Hotkey.app`；不要反复打开系统设置 |
 | **快捷键冲突** | 若默认 `Option+Q` 或 `Alt+Q` 已被占用，请先改用其他带修饰键的组合，再重新检查状态 |
@@ -849,14 +860,14 @@ go install ./cmd/openpe-server
 使用 Git：
 
 ```bash
-git clone https://github.com/ChrysFu-FndVent/codex-openpe-hotkey.git
+git clone https://github.com/ChrysFu/codex-openpe-hotkey.git
 cd codex-openpe-hotkey
 ```
 
 Windows PowerShell：
 
 ```powershell
-git clone https://github.com/ChrysFu-FndVent/codex-openpe-hotkey.git
+git clone https://github.com/ChrysFu/codex-openpe-hotkey.git
 Set-Location .\codex-openpe-hotkey
 ```
 
@@ -867,7 +878,7 @@ Set-Location .\codex-openpe-hotkey
 使用源码方式安装插件：
 
 ```bash
-codex plugin marketplace add ChrysFu-FndVent/codex-openpe-hotkey --ref main
+codex plugin marketplace add ChrysFu/codex-openpe-hotkey --ref main
 codex plugin add codex-openpe-hotkey@codex-openpe-hotkey
 ```
 
@@ -973,7 +984,8 @@ macOS 配置默认写入 `~/.config/openpe/.env`。可以为 `configure.sh` 和 
 - 默认只响应 Codex/ChatGPT 允许列表中的桌面进程。
 - API key 与 server token 分别保存在 macOS Keychain 或 Windows Credential Manager。
 - 密钥不会写入仓库、JSON、`.env`、plist、快捷方式或命令行。
-- 本地客户端只接受 loopback endpoint，并使用 bearer token 核验 `/v1/info`。
+- 本地客户端只接受不含 URL 内嵌凭据的 loopback endpoint，并使用 bearer token 核验 `/v1/info`。
+- 只有剪贴板 change counter/sequence number 仍属于本次替换事务时才恢复快照，不覆盖用户或其他应用后来复制的新内容。
 - PID 停止操作会核对命令行或可执行路径，避免 PID 复用导致误停其他进程。
 
 <a id="zh-troubleshooting"></a>
@@ -988,6 +1000,8 @@ macOS 配置默认写入 `~/.config/openpe/.env`。可以为 `configure.sh` 和 
 | Windows 只响提示音 | 检查实际进程名是否在 `AllowedProcessNames` 中 |
 | 进度停止或恢复原文 | 检查本地服务健康、网关模型和请求超时配置 |
 | 结果没有原地写入 | 焦点或选区所有权已变化；检查剪贴板中的优化结果 |
+| 取消正在生成的任务 | 再按一次已配置的优化快捷键；程序不会额外安装 Escape 键监听器 |
+| 撤回已经完成的优化 | 保持输入框焦点，macOS 按 `Command+Z`，Windows 按 `Ctrl+Z` |
 
 日志位置：
 
@@ -1020,7 +1034,7 @@ dotnet build .\windows\CodexOpenPEHotkey.Setup.csproj -c Release
 .\scripts\windows\validate.ps1
 ```
 
-GitHub Actions 会分别在 macOS 和 Windows runner 上构建对应实现。发布前仍应在两个平台的真实 Codex 输入框中执行快捷键端到端测试，因为自动化测试无法替代操作系统焦点、辅助功能和 UI Automation 验证。
+GitHub Actions 会分别在 macOS 和 Windows runner 上构建对应实现，执行干净安装、启动、健康检查和卸载 smoke test，核对精确的 Release 产物集合，并发布 build provenance attestation。发布前仍必须在两个平台的真实 Codex 输入框中验证进度、取消、最终替换和撤回，因为托管 runner 无法替代交互式辅助功能或 UI Automation 会话。v0.5.0 的一手资料竞品研究见 [`docs/research/competitive-practices-2026-08.md`](docs/research/competitive-practices-2026-08.md)。
 
 <a id="zh-structure"></a>
 

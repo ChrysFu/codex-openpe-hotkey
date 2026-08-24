@@ -20,7 +20,7 @@ struct SetupResult {
 }
 
 enum ReleaseInstaller {
-    static let releaseVersion = "0.4.0"
+    static let releaseVersion = "0.5.0"
     static let apiKeyService = "com.openpe.promptenhancer.api-key"
     static let serverTokenService = "com.openpe.promptenhancer.server-token"
 

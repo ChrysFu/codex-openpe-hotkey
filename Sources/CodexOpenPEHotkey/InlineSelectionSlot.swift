@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import CodexOpenPEHotkeyCore
 import Foundation
 
 final class InlineSelectionSlot {
@@ -54,11 +55,33 @@ final class InlineSelectionSlot {
 
     func replaceWithFinalText(_ text: String) -> Bool {
         guard let element = ownedFocusedElement() else { return false }
-        return pasteReplacingSelection(on: element, with: text, selectReplacement: false)
+        guard let document = try? Self.textValue(from: element),
+              (try? UndoableTextReplacement(
+                document: document,
+                range: NSRange(location: selectedRange.location, length: selectedRange.length),
+                displayedText: displayedText,
+                originalText: originalText,
+                finalText: text
+              )) != nil else {
+            return false
+        }
+        guard accessibilityReplacingSelection(
+            on: element,
+            with: originalText,
+            selectReplacement: true
+        ), let restoredElement = ownedFocusedElement() else {
+            return false
+        }
+        return pasteReplacingSelection(on: restoredElement, with: text, selectReplacement: false)
     }
 
     func restoreOriginalText() -> Bool {
-        replaceWithFinalText(originalText)
+        guard let element = ownedFocusedElement() else { return false }
+        return accessibilityReplacingSelection(
+            on: element,
+            with: originalText,
+            selectReplacement: false
+        )
     }
 
     private func ownedFocusedElement() -> AXUIElement? {
@@ -99,8 +122,14 @@ final class InlineSelectionSlot {
         let pasteboard = NSPasteboard.general
         let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
         pasteboard.clearContents()
-        guard pasteboard.setString(text, forType: .string), Self.postPasteShortcut() else {
-            snapshot.restore(to: pasteboard)
+        guard pasteboard.setString(text, forType: .string) else {
+            snapshot.restore(to: pasteboard, ifOwnedAt: pasteboard.changeCount)
+            return false
+        }
+        pasteboard.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        let ownedChangeCount = pasteboard.changeCount
+        guard Self.postPasteShortcut() else {
+            snapshot.restore(to: pasteboard, ifOwnedAt: ownedChangeCount)
             return false
         }
 
@@ -125,15 +154,48 @@ final class InlineSelectionSlot {
                let value = try? Self.textValue(from: currentElement),
                Self.text(in: value, at: replacementRange) == text,
                Self.setSelectionRange(nextRange, on: currentElement) {
-                snapshot.restore(to: pasteboard)
+                snapshot.restore(to: pasteboard, ifOwnedAt: ownedChangeCount)
                 selectedRange = replacementRange
                 displayedText = text
                 return true
             }
         } while Date() < deadline
 
-        snapshot.restore(to: pasteboard)
+        snapshot.restore(to: pasteboard, ifOwnedAt: ownedChangeCount)
         return false
+    }
+
+    private func accessibilityReplacingSelection(
+        on element: AXUIElement,
+        with text: String,
+        selectReplacement: Bool
+    ) -> Bool {
+        let previousRange = selectedRange
+        guard Self.setSelectionRange(previousRange, on: element),
+              AXUIElementSetAttributeValue(
+                element,
+                kAXSelectedTextAttribute as CFString,
+                text as CFString
+              ) == .success else {
+            return false
+        }
+
+        let replacementRange = CFRange(
+            location: previousRange.location,
+            length: (text as NSString).length
+        )
+        let nextRange = selectReplacement
+            ? replacementRange
+            : CFRange(location: replacementRange.location + replacementRange.length, length: 0)
+        guard let currentElement = Self.focusedEditableElement(for: processIdentifier),
+              let value = try? Self.textValue(from: currentElement),
+              Self.text(in: value, at: replacementRange) == text,
+              Self.setSelectionRange(nextRange, on: currentElement) else {
+            return false
+        }
+        selectedRange = replacementRange
+        displayedText = text
+        return true
     }
 
     private static func postPasteShortcut() -> Bool {
@@ -251,7 +313,8 @@ private struct PasteboardSnapshot {
         } ?? []
     }
 
-    func restore(to pasteboard: NSPasteboard) {
+    func restore(to pasteboard: NSPasteboard, ifOwnedAt changeCount: Int) {
+        guard pasteboard.changeCount == changeCount else { return }
         pasteboard.clearContents()
         let restoredItems = items.map { values -> NSPasteboardItem in
             let item = NSPasteboardItem()

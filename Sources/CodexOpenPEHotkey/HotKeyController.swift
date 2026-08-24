@@ -72,9 +72,10 @@ final class HotKeyController {
 
     private func handleHotKey() {
         Diagnostics.log("hotkey received")
-        guard activeSession == nil else {
-            Diagnostics.log("ignored hotkey while request is active")
-            NSSound.beep()
+        if let activeSession {
+            activeSession.cancel()
+            self.activeSession = nil
+            Diagnostics.log("enhancement request cancelled by hotkey")
             return
         }
         guard AXIsProcessTrusted() else {
@@ -102,8 +103,12 @@ final class HotKeyController {
                 throw HotKeyError.serverTokenUnavailable
             }
 
-            let prompt = slot.originalText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let session = ActiveSession(slot: slot, expectedProcessIdentifier: slot.processIdentifier)
+            let textBoundary = try InlineTextBoundary(slot.originalText)
+            let session = ActiveSession(
+                slot: slot,
+                textBoundary: textBoundary,
+                expectedProcessIdentifier: slot.processIdentifier
+            )
             let initialProgress = progressText(for: session)
             guard slot.replaceProgress(with: initialProgress) else {
                 throw HotKeyError.inlineProgressUnavailable
@@ -112,7 +117,10 @@ final class HotKeyController {
             activeSession = session
             startProgressTimer(for: session)
 
-            session.task = try client.enhance(prompt: prompt, bearerToken: token) { [weak self, weak session] result in
+            session.task = try client.enhance(
+                prompt: textBoundary.requestText,
+                bearerToken: token
+            ) { [weak self, weak session] result in
                 DispatchQueue.main.async {
                     guard let self, let session, self.activeSession === session else { return }
                     self.finish(session: session, result: result)
@@ -165,17 +173,25 @@ final class HotKeyController {
 
         switch result {
         case .success(let enhancedPrompt):
+            guard let finalPrompt = try? session.textBoundary.restoringBoundary(around: enhancedPrompt) else {
+                if session.inlineActive {
+                    _ = session.slot.restoreOriginalText()
+                }
+                Diagnostics.log("enhancement request failed: enhanced prompt was empty")
+                NSSound.beep()
+                break
+            }
             let sameApplication = NSWorkspace.shared.frontmostApplication?.processIdentifier ==
                 session.expectedProcessIdentifier
             if session.inlineActive, sameApplication,
-               session.slot.replaceWithFinalText(enhancedPrompt) {
+               session.slot.replaceWithFinalText(finalPrompt) {
                 Diagnostics.log("enhanced text applied inline")
             } else {
                 if session.inlineActive {
                     _ = session.slot.restoreOriginalText()
                 }
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(enhancedPrompt, forType: .string)
+                NSPasteboard.general.setString(finalPrompt, forType: .string)
                 Diagnostics.log("enhanced text copied; inline replacement skipped")
                 NSSound.beep()
             }
@@ -204,6 +220,7 @@ final class HotKeyController {
 
 private final class ActiveSession {
     let slot: InlineSelectionSlot
+    let textBoundary: InlineTextBoundary
     let expectedProcessIdentifier: pid_t
     let startedAt = Date()
     var frameIndex = 0
@@ -211,8 +228,13 @@ private final class ActiveSession {
     var timer: Timer?
     var task: URLSessionDataTask?
 
-    init(slot: InlineSelectionSlot, expectedProcessIdentifier: pid_t) {
+    init(
+        slot: InlineSelectionSlot,
+        textBoundary: InlineTextBoundary,
+        expectedProcessIdentifier: pid_t
+    ) {
         self.slot = slot
+        self.textBoundary = textBoundary
         self.expectedProcessIdentifier = expectedProcessIdentifier
     }
 

@@ -28,6 +28,20 @@ fi
 
 hotkey_plist="$HOME/Library/LaunchAgents/com.openpe.promptenhancer.hotkey.plist"
 hotkey_executable="$(/usr/bin/plutil -extract ProgramArguments.0 raw "$hotkey_plist" 2>/dev/null || true)"
+case "$hotkey_executable" in
+  "$HOME/Applications/OpenPE Hotkey.app/Contents/MacOS/OpenPEHotkey"|\
+  "/Applications/OpenPE Hotkey.app/Contents/MacOS/OpenPEHotkey")
+    echo "LaunchAgent target: current installed app"
+    ;;
+  "")
+    echo "LaunchAgent target: unavailable"
+    failed=1
+    ;;
+  *)
+    echo "LaunchAgent target: stale or unsupported path: $hotkey_executable"
+    failed=1
+    ;;
+esac
 if [ -n "$hotkey_executable" ]; then
   app="$(/usr/bin/dirname "$(/usr/bin/dirname "$(/usr/bin/dirname "$hotkey_executable")")")"
 else

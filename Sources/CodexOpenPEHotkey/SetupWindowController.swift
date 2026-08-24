@@ -170,12 +170,17 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
         installButton.title = "Finish"
         installButton.target = self
         installButton.action = #selector(finishAndClose)
-        closeButton.title = "Accessibility Settings"
+        let accessibilityAvailable = AXIsProcessTrusted()
+        closeButton.title = accessibilityAvailable ? "Close" : "Accessibility Settings"
         closeButton.target = self
-        closeButton.action = #selector(openAccessibilitySettings)
+        closeButton.action = accessibilityAvailable
+            ? #selector(finishAndClose)
+            : #selector(openAccessibilitySettings)
         closeButton.isEnabled = true
         installButton.isEnabled = true
-        ReleaseInstaller.requestAccessibilityPermission()
+        if !accessibilityAvailable {
+            ReleaseInstaller.requestAccessibilityPermission()
+        }
     }
 
     private func setControlsEnabled(_ enabled: Bool) {

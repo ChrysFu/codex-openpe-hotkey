@@ -1,7 +1,7 @@
 {
   "name": "codex-openpe-hotkey",
-  "version": "0.4.0",
-  "description": "Enhance selected Codex desktop prompts with a configurable hotkey, defaulting to Option+Q on macOS and Alt+Q on Windows, with inline progress.",
+  "version": "0.5.0",
+  "description": "Enhance selected Codex desktop prompts with a configurable hotkey, inline progress, cancellation, and single-step undo on macOS and Windows.",
   "author": {
     "name": "Codex OpenPE Hotkey Contributors"
   },
@@ -17,8 +17,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Codex OpenPE Hotkey",
-    "shortDescription": "Configurable prompt hotkeys with inline progress.",
-    "longDescription": "Installs, configures, and diagnoses macOS and Windows helpers that enhance selected Codex prompts through openPE while showing animated progress inside the composer.",
+    "shortDescription": "Prompt hotkeys with inline progress and undo.",
+    "longDescription": "Installs, configures, and diagnoses macOS and Windows helpers that enhance selected Codex prompts through openPE, show animated progress inside the composer, support cancellation, and preserve native undo.",
     "developerName": "Codex OpenPE Hotkey Contributors",
     "category": "Productivity",
     "capabilities": [

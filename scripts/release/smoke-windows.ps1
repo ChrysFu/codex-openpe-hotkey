@@ -44,6 +44,14 @@ foreach ($required in @(
     }
 }
 if (-not (Test-Path -LiteralPath $startupShortcut)) { throw "Startup shortcut is missing." }
+$pluginManifest = Get-Content `
+    -LiteralPath (Join-Path $installDirectory "CodexPlugin\.codex-plugin\plugin.json") `
+    -Raw | ConvertFrom-Json
+if ([string]$pluginManifest.name -ne "codex-openpe-hotkey" -or
+    [string]$pluginManifest.version -ne $version -or
+    [string]$pluginManifest.skills -ne "./skills/") {
+    throw "Installed Codex Plugin manifest is invalid or has the wrong version."
+}
 
 $assembly = Join-Path $installDirectory "CodexOpenPEHotkey.Windows.dll"
 # Load from bytes so the smoke-test process does not lock the installed DLL during uninstall.

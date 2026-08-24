@@ -4,7 +4,7 @@ import Foundation
 
 final class UpdateChecker {
     private static let endpoint = URL(
-        string: "https://api.github.com/repos/ChrysFu-FndVent/codex-openpe-hotkey/releases/latest"
+        string: "https://api.github.com/repos/ChrysFu/codex-openpe-hotkey/releases/latest"
     )!
     private static let lastCheckKey = "OpenPEHotkeyLastUpdateCheck"
     private static let checkInterval: TimeInterval = 24 * 60 * 60

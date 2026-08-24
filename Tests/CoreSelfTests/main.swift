@@ -107,6 +107,42 @@ do {
 }
 
 do {
+    _ = try RuntimeConfiguration(
+        environment: ["OPENPE_ENDPOINT": "https://example.com/v1/prompt-enhance"],
+        localeIdentifier: "en_US",
+        userName: "tester"
+    )
+    failures += 1
+    print("FAIL: Remote OpenPE endpoint was accepted")
+} catch {
+    print("PASS: Remote OpenPE endpoint is rejected")
+}
+
+do {
+    _ = try RuntimeConfiguration(
+        environment: ["OPENPE_ENDPOINT": "http://token@127.0.0.1:18980/v1/prompt-enhance"],
+        localeIdentifier: "en_US",
+        userName: "tester"
+    )
+    failures += 1
+    print("FAIL: OpenPE endpoint with embedded credentials was accepted")
+} catch {
+    print("PASS: OpenPE endpoint with embedded credentials is rejected")
+}
+
+do {
+    let configuration = try RuntimeConfiguration(
+        environment: ["OPENPE_ENDPOINT": "http://[::1]:18980/v1/prompt-enhance"],
+        localeIdentifier: "en_US",
+        userName: "tester"
+    )
+    expect(configuration.endpoint.host == "::1", "IPv6 loopback OpenPE endpoint is accepted")
+} catch {
+    failures += 1
+    print("FAIL: IPv6 loopback OpenPE endpoint threw \(error)")
+}
+
+do {
     let data = Data(#"{"enhanced_prompt":"Review the login flow."}"#.utf8)
     let response = try JSONDecoder().decode(EnhancementResponse.self, from: data)
     expect(response.enhancedPrompt == "Review the login flow.", "OpenPE response contract decodes")
@@ -125,6 +161,45 @@ if let current = ReleaseVersion("0.4.0"),
     print("FAIL: Valid release versions were rejected")
 }
 expect(ReleaseVersion("release-latest") == nil, "Invalid release versions are rejected")
+
+do {
+    let replacement = try UndoableTextReplacement(
+        document: "before [OpenPE] after",
+        range: NSRange(location: 7, length: 8),
+        displayedText: "[OpenPE]",
+        originalText: "prompt",
+        finalText: "improved prompt"
+    )
+    expect(
+        replacement.undoBaselineDocument == "before prompt after",
+        "Undo baseline restores the originally selected prompt"
+    )
+    expect(
+        replacement.finalDocument == "before improved prompt after",
+        "Undoable final replacement preserves surrounding composer text"
+    )
+} catch {
+    failures += 1
+    print("FAIL: Undoable replacement planning threw \(error)")
+}
+
+do {
+    let boundary = try InlineTextBoundary("\n  original prompt  \n")
+    let restored = try boundary.restoringBoundary(around: "improved prompt")
+    let normalized = try boundary.restoringBoundary(around: "  improved prompt  ")
+    expect(boundary.requestText == "original prompt", "Request text excludes selection boundary whitespace")
+    expect(
+        restored == "\n  improved prompt  \n",
+        "Final replacement preserves selection boundary whitespace"
+    )
+    expect(
+        normalized == "\n  improved prompt  \n",
+        "Model boundary whitespace is normalized before restoring the selection boundary"
+    )
+} catch {
+    failures += 1
+    print("FAIL: Inline text boundary handling threw \(error)")
+}
 
 if failures > 0 {
     print("\(failures) self-test(s) failed")
