@@ -26,7 +26,7 @@ Inline prompt enhancement for Codex, triggered by a configurable desktop shortcu
 
 <p>
   <a href="https://github.com/ChrysFu/codex-openpe-hotkey/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ChrysFu/codex-openpe-hotkey/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=24292F" alt="CI status" /></a>
-  <img src="https://img.shields.io/badge/version-0.5.0-0969DA?style=for-the-badge&labelColor=24292F" alt="Version 0.5.0" />
+  <img src="https://img.shields.io/badge/version-0.5.1-0969DA?style=for-the-badge&labelColor=24292F" alt="Version 0.5.1" />
   <img src="https://img.shields.io/badge/macOS-13%2B-24292F?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 13 or later" />
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white&labelColor=24292F" alt="Windows 10 or 11" />
   <img src="https://img.shields.io/badge/Codex-Plugin%20%2B%20Skill-0969DA?style=for-the-badge&logo=openai&logoColor=white&labelColor=24292F" alt="Codex plugin and Skill" />
@@ -72,11 +72,11 @@ Open [GitHub Releases](https://github.com/ChrysFu/codex-openpe-hotkey/releases/l
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg` | Open the DMG and double-click `OpenPE Hotkey.app`; it copies itself to `~/Applications` and opens the setup wizard |
-| **Windows x64** | `Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe` | Run the EXE and follow the per-user installer; administrator privileges are not required |
+| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.5.1-macOS-universal.dmg` | Open the DMG and double-click `OpenPE Hotkey.app`; it copies itself to `~/Applications` and opens the setup wizard |
+| **Windows x64** | `Codex-OpenPE-Hotkey-0.5.1-Windows-x64-Setup.exe` | Run the EXE and follow the per-user installer; administrator privileges are not required |
 
 > [!WARNING]
-> `v0.5.0` is not signed with an Apple Developer ID or Windows code-signing certificate. Download it only from this repository's GitHub Release and verify the matching `.sha256` file first.
+> `v0.5.1` is not signed with an Apple Developer ID or Windows code-signing certificate. Download it only from this repository's GitHub Release and verify the matching `.sha256` file first.
 
 <details>
 <summary><strong>Verify SHA-256</strong></summary>
@@ -84,14 +84,14 @@ Open [GitHub Releases](https://github.com/ChrysFu/codex-openpe-hotkey/releases/l
 macOS, with the installer and `.sha256` file in the same directory:
 
 ```bash
-shasum -a 256 -c Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg.sha256
+shasum -a 256 -c Codex-OpenPE-Hotkey-0.5.1-macOS-universal.dmg.sha256
 ```
 
 Windows PowerShell:
 
 ```powershell
-Get-FileHash .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe -Algorithm SHA256
-Get-Content .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe.sha256
+Get-FileHash .\Codex-OpenPE-Hotkey-0.5.1-Windows-x64-Setup.exe -Algorithm SHA256
+Get-Content .\Codex-OpenPE-Hotkey-0.5.1-Windows-x64-Setup.exe.sha256
 ```
 
 The two hash values must match exactly.
@@ -228,7 +228,7 @@ For manual setup, clone the repository and run the platform commands under [Gett
 | Check | What the user must confirm |
 | --- | --- |
 | **Codex version** | `codex plugin --help` lists `add`, `list`, and `marketplace`; update Codex desktop first if those commands are missing |
-| **Codex plugin** | `codex plugin list` shows `codex-openpe-hotkey@codex-openpe-hotkey` as `installed, enabled`, with a version matching the current release (currently `0.5.0`) |
+| **Codex plugin** | `codex plugin list` shows `codex-openpe-hotkey@codex-openpe-hotkey` as `installed, enabled`, with a version matching the current release (currently `0.5.1`) |
 | **API key** | Enter it only in the local script's secure prompt; macOS stores it in Keychain and Windows stores it in Credential Manager |
 | **System permission** | On macOS, add and enable `OpenPE Hotkey.app` only when `scripts/status.sh` reports `accessibility: unavailable`; do not repeatedly reopen System Settings |
 | **Hotkey conflict** | If `Option+Q` or `Alt+Q` is already owned, choose another modified shortcut before rerunning the status check |
@@ -477,6 +477,7 @@ The macOS configuration is written to `~/.config/openpe/.env` by default. Set th
 | Symptom | Check |
 | --- | --- |
 | The shortcut does nothing | Run the platform status script and check whether another application owns the shortcut |
+| `Option+Q` types `œ` on macOS | The hotkey Helper is not loaded, so the key event reached the composer. Open the installed `OpenPE Hotkey.app` once; v0.5.1 reloads both LaunchAgents automatically, then rerun `scripts/status.sh` |
 | macOS only plays a beep | Run `scripts/status.sh`, require `accessibility: available`, then confirm Codex focus and a non-empty selection |
 | Accessibility permission is lost after every update | Run `scripts/setup-local-signing.sh` once and reinstall; do not replace the app with an ad-hoc-signed build |
 | Windows only plays a beep | Confirm the actual process name is in `AllowedProcessNames` |
@@ -516,7 +517,7 @@ dotnet build .\windows\CodexOpenPEHotkey.Setup.csproj -c Release
 .\scripts\windows\validate.ps1
 ```
 
-GitHub Actions builds and validates the platform implementations on separate macOS and Windows runners, smoke-tests clean install/startup/health/uninstall, verifies the exact Release asset set, and publishes build provenance attestations. A real Codex composer test must still cover progress, cancellation, final replacement, and undo on both platforms because hosted runners cannot replace an interactive Accessibility/UI Automation session. The source-backed competitive research for v0.5.0 is in [`docs/research/competitive-practices-2026-08.md`](docs/research/competitive-practices-2026-08.md).
+GitHub Actions builds and validates the platform implementations on separate macOS and Windows runners. Windows runs a clean install/startup/health/uninstall smoke test; macOS verifies the DMG bundle, server health, and isolated uninstall cleanup without touching runner or developer LaunchAgents. The workflows also verify the exact Release asset set and publish build provenance attestations. A real Codex composer test must still cover progress, cancellation, final replacement, and undo on both platforms because hosted runners cannot replace an interactive Accessibility/UI Automation session. The source-backed competitive research for v0.5.0 is in [`docs/research/competitive-practices-2026-08.md`](docs/research/competitive-practices-2026-08.md).
 
 <a id="en-structure"></a>
 
@@ -590,11 +591,11 @@ Released under the [MIT License](LICENSE).
 
 | 平台 | 下载文件 | 安装步骤 |
 | --- | --- | --- |
-| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg` | 打开 DMG，双击 `OpenPE Hotkey.app`；应用会复制到 `~/Applications` 并启动配置向导 |
-| **Windows x64** | `Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe` | 双击 EXE，按安装器提示完成当前用户安装；无需管理员权限 |
+| **macOS Apple Silicon / Intel** | `Codex-OpenPE-Hotkey-0.5.1-macOS-universal.dmg` | 打开 DMG，双击 `OpenPE Hotkey.app`；应用会复制到 `~/Applications` 并启动配置向导 |
+| **Windows x64** | `Codex-OpenPE-Hotkey-0.5.1-Windows-x64-Setup.exe` | 双击 EXE，按安装器提示完成当前用户安装；无需管理员权限 |
 
 > [!WARNING]
-> `v0.5.0` 没有 Apple Developer ID 或 Windows 代码签名证书。请只从本仓库的 GitHub Release 下载，并先核对同一 Release 中的 `.sha256` 文件。
+> `v0.5.1` 没有 Apple Developer ID 或 Windows 代码签名证书。请只从本仓库的 GitHub Release 下载，并先核对同一 Release 中的 `.sha256` 文件。
 
 <details>
 <summary><strong>核对 SHA-256</strong></summary>
@@ -602,14 +603,14 @@ Released under the [MIT License](LICENSE).
 macOS（安装包与 `.sha256` 文件位于同一目录）：
 
 ```bash
-shasum -a 256 -c Codex-OpenPE-Hotkey-0.5.0-macOS-universal.dmg.sha256
+shasum -a 256 -c Codex-OpenPE-Hotkey-0.5.1-macOS-universal.dmg.sha256
 ```
 
 Windows PowerShell：
 
 ```powershell
-Get-FileHash .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe -Algorithm SHA256
-Get-Content .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe.sha256
+Get-FileHash .\Codex-OpenPE-Hotkey-0.5.1-Windows-x64-Setup.exe -Algorithm SHA256
+Get-Content .\Codex-OpenPE-Hotkey-0.5.1-Windows-x64-Setup.exe.sha256
 ```
 
 两行哈希值必须完全一致。
@@ -746,7 +747,7 @@ Get-Content .\Codex-OpenPE-Hotkey-0.5.0-Windows-x64-Setup.exe.sha256
 | 项目 | 用户需要确认的事项 |
 | --- | --- |
 | **Codex 版本** | `codex plugin --help` 应能看到 `add`、`list` 和 `marketplace`；若没有，请先更新 Codex 桌面版 |
-| **Codex 插件** | `codex plugin list` 应显示 `codex-openpe-hotkey@codex-openpe-hotkey` 为 `installed, enabled`，版本应与当前发布版一致（当前为 `0.5.0`） |
+| **Codex 插件** | `codex plugin list` 应显示 `codex-openpe-hotkey@codex-openpe-hotkey` 为 `installed, enabled`，版本应与当前发布版一致（当前为 `0.5.1`） |
 | **API key** | 只在本机脚本的安全提示中输入；macOS 保存到 Keychain，Windows 保存到 Credential Manager |
 | **系统权限** | macOS 仅在 `scripts/status.sh` 报告 `accessibility: unavailable` 时添加并启用 `OpenPE Hotkey.app`；不要反复打开系统设置 |
 | **快捷键冲突** | 若默认 `Option+Q` 或 `Alt+Q` 已被占用，请先改用其他带修饰键的组合，再重新检查状态 |
@@ -995,6 +996,7 @@ macOS 配置默认写入 `~/.config/openpe/.env`。可以为 `configure.sh` 和 
 | 现象 | 检查项 |
 | --- | --- |
 | 按快捷键无反应 | 运行平台状态脚本，检查快捷键是否被其他应用占用 |
+| macOS 按 `Option+Q` 输入了 `œ` | 说明快捷键 Helper 未加载，按键事件直接进入了输入框。打开一次已经安装的 `OpenPE Hotkey.app`；v0.5.1 会自动重新加载两个 LaunchAgent，然后再次运行 `scripts/status.sh` |
 | macOS 只响提示音 | 运行 `scripts/status.sh`，必须看到 `accessibility: available`，并确认 Codex 在前台且已选中文字 |
 | 更新后反复失去辅助功能权限 | 运行一次 `scripts/setup-local-signing.sh` 后重新安装；不要再用 ad-hoc 签名覆盖应用 |
 | Windows 只响提示音 | 检查实际进程名是否在 `AllowedProcessNames` 中 |
@@ -1034,7 +1036,7 @@ dotnet build .\windows\CodexOpenPEHotkey.Setup.csproj -c Release
 .\scripts\windows\validate.ps1
 ```
 
-GitHub Actions 会分别在 macOS 和 Windows runner 上构建对应实现，执行干净安装、启动、健康检查和卸载 smoke test，核对精确的 Release 产物集合，并发布 build provenance attestation。发布前仍必须在两个平台的真实 Codex 输入框中验证进度、取消、最终替换和撤回，因为托管 runner 无法替代交互式辅助功能或 UI Automation 会话。v0.5.0 的一手资料竞品研究见 [`docs/research/competitive-practices-2026-08.md`](docs/research/competitive-practices-2026-08.md)。
+GitHub Actions 会分别在 macOS 和 Windows runner 上构建对应实现。Windows 执行干净安装、启动、健康检查和卸载 smoke test；macOS 验证 DMG 内容、Server 健康状态与隔离的卸载清理，不触碰 runner 或开发者正在使用的 LaunchAgent。工作流还会核对精确的 Release 产物集合，并发布 build provenance attestation。发布前仍必须在两个平台的真实 Codex 输入框中验证进度、取消、最终替换和撤回，因为托管 runner 无法替代交互式辅助功能或 UI Automation 会话。v0.5.0 的一手资料竞品研究见 [`docs/research/competitive-practices-2026-08.md`](docs/research/competitive-practices-2026-08.md)。
 
 <a id="zh-structure"></a>
 

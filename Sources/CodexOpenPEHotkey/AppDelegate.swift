@@ -28,6 +28,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showSetupWindow()
                 return
             }
+
+            do {
+                if try ReleaseInstaller.repairLaunchAgentsIfNeeded() {
+                    Diagnostics.log("reloaded missing background services")
+                    NSApp.terminate(nil)
+                    return
+                }
+            } catch {
+                presentStartupError(error)
+                return
+            }
         }
 
         startHotKeyHelper()

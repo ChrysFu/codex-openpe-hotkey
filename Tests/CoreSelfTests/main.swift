@@ -162,6 +162,27 @@ if let current = ReleaseVersion("0.4.0"),
 }
 expect(ReleaseVersion("release-latest") == nil, "Invalid release versions are rejected")
 
+let requiredLaunchAgents = Set([
+    "com.openpe.promptenhancer.hotkey",
+    "com.openpe.promptenhancer.server"
+])
+expect(
+    !LaunchAgentReadiness.needsRepair(
+        loadedLabels: requiredLaunchAgents
+    ),
+    "Fully loaded macOS background services do not require repair"
+)
+expect(
+    LaunchAgentReadiness.needsRepair(
+        loadedLabels: ["com.openpe.promptenhancer.server"]
+    ),
+    "A missing hotkey helper requires repair"
+)
+expect(
+    LaunchAgentReadiness.needsRepair(loadedLabels: []),
+    "Unloaded macOS background services require repair"
+)
+
 do {
     let replacement = try UndoableTextReplacement(
         document: "before [OpenPE] after",

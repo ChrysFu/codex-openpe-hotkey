@@ -1,6 +1,6 @@
 {
   "name": "codex-openpe-hotkey",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Enhance selected Codex desktop prompts with a configurable hotkey, inline progress, cancellation, and single-step undo on macOS and Windows.",
   "author": {
     "name": "Codex OpenPE Hotkey Contributors"

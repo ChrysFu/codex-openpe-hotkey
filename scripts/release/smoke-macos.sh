@@ -71,7 +71,9 @@ fi
 kill "$server_pid"
 wait "$server_pid" 2>/dev/null || true
 server_pid=""
-HOME="$temporary_root/home" OPENPE_APP_DIR="$temporary_root/Applications" \
+HOME="$temporary_root/home" \
+OPENPE_APP_DIR="$temporary_root/Applications" \
+OPENPE_SKIP_SERVICE_STOP_FOR_TESTS=1 \
   /bin/bash "$installed_app/Contents/Resources/uninstall.sh"
 test ! -e "$installed_app"
-echo "macOS DMG install, startup, health, and uninstall smoke test passed"
+echo "macOS DMG bundle, server health, and isolated uninstall smoke test passed"

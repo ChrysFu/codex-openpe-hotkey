@@ -19,9 +19,11 @@ for argument in "$@"; do
 done
 
 user_domain="gui/$(id -u)"
-for label in com.openpe.promptenhancer.hotkey com.openpe.promptenhancer.server; do
-  /bin/launchctl bootout "$user_domain/$label" >/dev/null 2>&1 || true
-done
+if [ "${OPENPE_SKIP_SERVICE_STOP_FOR_TESTS:-0}" != 1 ]; then
+  for label in com.openpe.promptenhancer.hotkey com.openpe.promptenhancer.server; do
+    /bin/launchctl bootout "$user_domain/$label" >/dev/null 2>&1 || true
+  done
+fi
 
 if [ "$remove_plugin" = true ]; then
   codex_cli=""

@@ -20,7 +20,7 @@ struct SetupResult {
 }
 
 enum ReleaseInstaller {
-    static let releaseVersion = "0.5.0"
+    static let releaseVersion = "0.5.1"
     static let apiKeyService = "com.openpe.promptenhancer.api-key"
     static let serverTokenService = "com.openpe.promptenhancer.server-token"
 
@@ -103,6 +103,9 @@ enum ReleaseInstaller {
 
         progress("Starting background services...")
         try bootstrapLaunchAgents()
+        guard !LaunchAgentReadiness.needsRepair(loadedLabels: loadedLaunchAgentLabels()) else {
+            throw ReleaseInstallerError.backgroundServicesUnavailable
+        }
         let serverHealthy = waitForServerHealth()
         guard serverHealthy else { throw ReleaseInstallerError.serverHealthCheckFailed }
         try writeInstallationMarker()
@@ -112,6 +115,22 @@ enum ReleaseInstaller {
             pluginInstalled: pluginInstalled,
             serverHealthy: serverHealthy
         )
+    }
+
+    static func repairLaunchAgentsIfNeeded() throws -> Bool {
+        guard !requiresSetup,
+              LaunchAgentReadiness.needsRepair(loadedLabels: loadedLaunchAgentLabels()) else {
+            return false
+        }
+
+        try bootstrapLaunchAgents()
+        guard !LaunchAgentReadiness.needsRepair(loadedLabels: loadedLaunchAgentLabels()) else {
+            throw ReleaseInstallerError.backgroundServicesUnavailable
+        }
+        guard waitForServerHealth() else {
+            throw ReleaseInstallerError.serverHealthCheckFailed
+        }
+        return true
     }
 
     static func requestAccessibilityPermission() {
@@ -305,7 +324,7 @@ enum ReleaseInstaller {
 
     private static func bootstrapLaunchAgents() throws {
         let domain = "gui/\(getuid())"
-        for label in ["com.openpe.promptenhancer.hotkey", "com.openpe.promptenhancer.server"] {
+        for label in LaunchAgentReadiness.requiredLabels.sorted() {
             _ = try? run(URL(fileURLWithPath: "/bin/launchctl"), ["bootout", "\(domain)/\(label)"])
         }
         for name in ["com.openpe.promptenhancer.server.plist", "com.openpe.promptenhancer.hotkey.plist"] {
@@ -313,6 +332,13 @@ enum ReleaseInstaller {
                 "bootstrap", domain, launchAgentsDirectory.appendingPathComponent(name).path
             ])
         }
+    }
+
+    private static func loadedLaunchAgentLabels() -> Set<String> {
+        let domain = "gui/\(getuid())"
+        return Set(LaunchAgentReadiness.requiredLabels.filter { label in
+            (try? run(URL(fileURLWithPath: "/bin/launchctl"), ["print", "\(domain)/\(label)"])) != nil
+        })
     }
 
     private static func waitForServerHealth() -> Bool {
@@ -381,6 +407,7 @@ enum ReleaseInstallerError: LocalizedError {
     case invalidBaseURL
     case missingRequiredValue
     case pluginInstallationFailed
+    case backgroundServicesUnavailable
     case serverHealthCheckFailed
     case commandFailed(String, String)
 
@@ -402,6 +429,8 @@ enum ReleaseInstallerError: LocalizedError {
             return "API key and model are required."
         case .pluginInstallationFailed:
             return "The Codex Plugin could not be installed or verified."
+        case .backgroundServicesUnavailable:
+            return "The OpenPE background services did not remain loaded. Open the app again to repair them."
         case .serverHealthCheckFailed:
             return "The bundled openPE server did not pass its local health check."
         case .commandFailed(let command, let message):
