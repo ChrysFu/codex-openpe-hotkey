@@ -92,7 +92,6 @@ esac
 
 account="$(id -un)"
 api_key_service="com.openpe.promptenhancer.api-key"
-server_token_service="com.openpe.promptenhancer.server-token"
 
 if [ "$reuse_api_key" = true ]; then
   if ! /usr/bin/security find-generic-password -a "$account" -s "$api_key_service" >/dev/null 2>&1; then
@@ -120,16 +119,6 @@ else
     -w "$api_key" \
     -U >/dev/null
   unset api_key
-fi
-
-if ! /usr/bin/security find-generic-password -a "$account" -s "$server_token_service" >/dev/null 2>&1; then
-  server_token="$(/usr/bin/openssl rand -hex 32)"
-  /usr/bin/security add-generic-password \
-    -a "$account" \
-    -s "$server_token_service" \
-    -w "$server_token" \
-    -U >/dev/null
-  unset server_token
 fi
 
 escape_double_quoted() {
@@ -160,4 +149,4 @@ chmod 600 "$config_file"
 trap - EXIT
 
 echo "OpenPE configuration written to $config_file"
-echo "API key and local server token are stored in macOS Keychain."
+echo "The API key is stored in macOS Keychain. The installer creates the local server token."

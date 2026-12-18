@@ -22,28 +22,27 @@ public struct InlineTextBoundary: Equatable {
     }
 }
 
-public struct UndoableTextReplacement: Equatable {
-    public let undoBaselineDocument: String
-    public let finalDocument: String
+// Local snapshot only. The network client receives just the selected text.
+public struct DraftSelection {
+    private let document: String
+    private let range: NSRange
 
-    public init(
-        document: String,
-        range: NSRange,
-        displayedText: String,
-        originalText: String,
-        finalText: String
-    ) throws {
-        let document = document as NSString
-        guard range.location >= 0,
-              range.length >= 0,
-              NSMaxRange(range) <= document.length,
-              document.substring(with: range) == displayedText else {
+    public init(document: String, range: NSRange, selected: String) throws {
+        guard range.location >= 0, range.length > 0,
+              range.location <= document.utf16.count - range.length,
+              (document as NSString).substring(with: range).utf16.elementsEqual(selected.utf16) else {
             throw InlineTextReplacementError.selectionChanged
         }
+        self.document = document
+        self.range = range
+    }
 
-        undoBaselineDocument = document.replacingCharacters(in: range, with: originalText)
-        let finalRange = NSRange(location: range.location, length: (originalText as NSString).length)
-        finalDocument = (undoBaselineDocument as NSString).replacingCharacters(in: finalRange, with: finalText)
+    public func matches(document: String, range: NSRange) -> Bool {
+        self.range == range && self.document.utf16.elementsEqual(document.utf16)
+    }
+
+    public func replacing(with text: String) -> String {
+        (document as NSString).replacingCharacters(in: range, with: text)
     }
 }
 

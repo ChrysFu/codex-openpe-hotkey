@@ -8,8 +8,6 @@ public struct RuntimeConfiguration: Equatable {
     public let endpoint: URL
     public let requestTimeout: TimeInterval
     public let allowedBundleIdentifiers: Set<String>
-    public let keychainAccount: String
-    public let serverTokenService: String
     public let progressLanguage: ProgressLanguage
     public let hotKeyShortcut: HotKeyShortcut
 
@@ -51,9 +49,6 @@ public struct RuntimeConfiguration: Equatable {
         self.endpoint = endpoint
         self.requestTimeout = requestTimeout
         self.allowedBundleIdentifiers = allowedBundleIdentifiers
-        self.keychainAccount = environment["OPENPE_KEYCHAIN_ACCOUNT"] ?? userName
-        self.serverTokenService = environment["OPENPE_SERVER_TOKEN_SERVICE"] ??
-            "com.openpe.promptenhancer.server-token"
         self.progressLanguage = progressLanguage
         self.hotKeyShortcut = try HotKeyShortcut(
             environment["OPENPE_HOTKEY"] ?? HotKeyShortcut.defaultMacOS.displayName

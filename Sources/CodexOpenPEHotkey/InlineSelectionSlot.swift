@@ -7,14 +7,14 @@ final class InlineSelectionSlot {
     let processIdentifier: pid_t
     let originalText: String
 
-    private var selectedRange: CFRange
-    private(set) var displayedText: String
+    private let element: AXUIElement
+    private let draft: DraftSelection
 
-    private init(processIdentifier: pid_t, text: String, range: CFRange) {
+    private init(processIdentifier: pid_t, text: String, element: AXUIElement, draft: DraftSelection) {
         self.processIdentifier = processIdentifier
         self.originalText = text
-        self.selectedRange = range
-        self.displayedText = text
+        self.element = element
+        self.draft = draft
     }
 
     static func capture() throws -> InlineSelectionSlot {
@@ -45,160 +45,124 @@ final class InlineSelectionSlot {
         guard AXUIElementGetPid(element, &pid) == .success else {
             throw InlineSelectionError.processUnavailable
         }
-        return InlineSelectionSlot(processIdentifier: pid, text: text, range: range)
+        let draft = try DraftSelection(document: textValue(from: element),
+                                       range: NSRange(location: range.location, length: range.length),
+                                       selected: text)
+        return InlineSelectionSlot(processIdentifier: pid, text: text, element: element, draft: draft)
     }
 
-    func replaceProgress(with text: String) -> Bool {
-        guard let element = ownedFocusedElement() else { return false }
-        return pasteReplacingSelection(on: element, with: text, selectReplacement: true)
+    // AX uses a top-left origin on the primary display, AppKit a bottom-left origin.
+    var feedbackAnchor: CGRect? {
+        guard let primary = NSScreen.screens.first else { return nil }
+        var range: CFTypeRef?
+        var bounds: CFTypeRef?
+        var rect = CGRect.zero
+        if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &range) == .success,
+           let range,
+           AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                      range, &bounds) == .success,
+           let bounds, CFGetTypeID(bounds) == AXValueGetTypeID(),
+           AXValueGetValue(bounds as! AXValue, .cgRect, &rect), !rect.isEmpty, !rect.isInfinite {
+            return CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+        }
+        var position: CFTypeRef?
+        var size: CFTypeRef?
+        var point = CGPoint.zero
+        var dimensions = CGSize.zero
+        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
+              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
+              let position, let size,
+              CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &point),
+              AXValueGetValue(size as! AXValue, .cgSize, &dimensions) else { return nil }
+        return CGRect(x: point.x, y: primary.frame.maxY - point.y - dimensions.height,
+                      width: dimensions.width, height: dimensions.height)
     }
 
+    // Only the composer's own attachment row, never messages or the sidebar.
+    var attachments: [AttachmentReference] {
+        Self.chips(in: element).map(\.reference)
+    }
+    struct Chip {
+        let control: AXUIElement
+        let reference: AttachmentReference
+    }
+    static func focusedChips(_ pid: pid_t) -> [Chip]? {
+        guard let element = focusedEditableElement(for: pid) else { return nil }
+        return chips(in: element)
+    }
+    private static func chips(in element: AXUIElement) -> [Chip] {
+        func attribute(_ node: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            AXUIElementCopyAttributeValue(node, name as CFString, &value)
+            return value
+        }
+        guard let parent = attribute(element, kAXParentAttribute),
+              let row = attribute(parent as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] else { return [] }
+        var results: [Chip] = []
+        var candidates: [String: URL] = [:]
+        var labels = Set<String>()
+        for item in row.prefix(100) {
+            if CFEqual(item, element) { break }
+            guard let role = attribute(item, kAXRoleAttribute) as? String,
+                  ["AXStaticText", "AXButton", "AXImage", "AXLink"].contains(role) else { continue }
+            let label = (attribute(item, role == "AXStaticText" ? kAXValueAttribute : kAXTitleAttribute) as? String)
+                ?? (attribute(item, kAXDescriptionAttribute) as? String) ?? ""
+            if let url = attribute(item, kAXURLAttribute) as? URL, url.isFileURL {
+                candidates[url.lastPathComponent] = url
+            }
+            if let ref = AttachmentReference.parse(label), ref.name == label { labels.insert(label) }
+            for prefix in ["移除“", "移除「", "Remove “", "Remove \"", "Remove ", "移除附件 ", "移除 "] where label.hasPrefix(prefix) {
+                let name = String(label.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: "”」\""))
+                if labels.contains(name) || AttachmentReference.parse(name) != nil {
+                    let url = candidates[name] ?? FileArrival.shared.url(for: item, name: name)
+                    results.append(Chip(control: item, reference: AttachmentReference(name: name, url: url)))
+                }
+                break
+            }
+        }
+        return results
+    }
+
+    var stillSelected: Bool {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == processIdentifier,
+              let current = Self.focusedEditableElement(for: processIdentifier),
+              CFEqual(current, element),
+              let range = try? Self.selectionRange(from: current),
+              let selected = try? Self.selectedText(from: current),
+              selected.utf16.elementsEqual(originalText.utf16),
+              let document = try? Self.textValue(from: current) else { return false }
+        return draft.matches(document: document, range: NSRange(location: range.location, length: range.length))
+    }
+
+    // One native paste keeps the original selection as the editor's undo baseline.
     func replaceWithFinalText(_ text: String) -> Bool {
-        guard let element = ownedFocusedElement() else { return false }
-        guard let document = try? Self.textValue(from: element),
-              (try? UndoableTextReplacement(
-                document: document,
-                range: NSRange(location: selectedRange.location, length: selectedRange.length),
-                displayedText: displayedText,
-                originalText: originalText,
-                finalText: text
-              )) != nil else {
+        guard stillSelected else { return false }
+        let board = NSPasteboard.general
+        let before = board.changeCount
+        let snapshot = PasteboardSnapshot(pasteboard: board)
+        guard stillSelected, board.changeCount == before else { return false }
+        let item = NSPasteboardItem()
+        guard item.setString(text, forType: .string),
+              item.setData(Data(), forType: .init("org.nspasteboard.ConcealedType")) else { return false }
+        let cleared = board.clearContents()
+        guard board.writeObjects([item]) else {
+            snapshot.restore(to: board, ifOwnedAt: cleared)
             return false
         }
-        guard accessibilityReplacingSelection(
-            on: element,
-            with: originalText,
-            selectReplacement: true
-        ), let restoredElement = ownedFocusedElement() else {
-            return false
-        }
-        return pasteReplacingSelection(on: restoredElement, with: text, selectReplacement: false)
-    }
-
-    func restoreOriginalText() -> Bool {
-        guard let element = ownedFocusedElement() else { return false }
-        return accessibilityReplacingSelection(
-            on: element,
-            with: originalText,
-            selectReplacement: false
-        )
-    }
-
-    private func ownedFocusedElement() -> AXUIElement? {
-        guard let element = Self.focusedEditableElement(for: processIdentifier) else { return nil }
-
-        if let currentRange = try? Self.selectionRange(from: element),
-           currentRange.location == selectedRange.location,
-           currentRange.length == selectedRange.length,
-           let currentText = try? Self.selectedText(from: element),
-           currentText == displayedText {
-            return element
-        }
-
-        // Codex can rebuild its contenteditable node after AXSelectedText changes. Recover
-        // ownership from the text at the original UTF-16 range, then restore the selection.
-        guard let currentRange = try? Self.selectionRange(from: element),
-              currentRange.length == 0,
-              currentRange.location == selectedRange.location + selectedRange.length,
-              let value = try? Self.textValue(from: element),
-              Self.text(in: value, at: selectedRange) == displayedText,
-              Self.setSelectionRange(selectedRange, on: element),
-              (try? Self.selectedText(from: element)) == displayedText else {
-            return nil
-        }
-        return element
-    }
-
-    private func pasteReplacingSelection(
-        on element: AXUIElement,
-        with text: String,
-        selectReplacement: Bool
-    ) -> Bool {
-        let previousRange = selectedRange
-        guard Self.setSelectionRange(previousRange, on: element) else {
-            return false
-        }
-
-        let pasteboard = NSPasteboard.general
-        let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
-        pasteboard.clearContents()
-        guard pasteboard.setString(text, forType: .string) else {
-            snapshot.restore(to: pasteboard, ifOwnedAt: pasteboard.changeCount)
-            return false
-        }
-        pasteboard.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
-        let ownedChangeCount = pasteboard.changeCount
-        guard Self.postPasteShortcut() else {
-            snapshot.restore(to: pasteboard, ifOwnedAt: ownedChangeCount)
-            return false
-        }
-
-        let replacementRange = CFRange(
-            location: previousRange.location,
-            length: (text as NSString).length
-        )
-
-        let nextRange: CFRange
-        if selectReplacement {
-            nextRange = replacementRange
-        } else {
-            nextRange = CFRange(
-                location: replacementRange.location + replacementRange.length,
-                length: 0
-            )
-        }
+        let owned = board.changeCount
+        defer { snapshot.restore(to: board, ifOwnedAt: owned) }
+        guard stillSelected, board.changeCount == owned, postPasteShortcut() else { return false }
+        let expected = draft.replacing(with: text)
         let deadline = Date().addingTimeInterval(1)
         repeat {
             Thread.sleep(forTimeInterval: 0.02)
-            if let currentElement = Self.focusedEditableElement(for: processIdentifier),
-               let value = try? Self.textValue(from: currentElement),
-               Self.text(in: value, at: replacementRange) == text,
-               Self.setSelectionRange(nextRange, on: currentElement) {
-                snapshot.restore(to: pasteboard, ifOwnedAt: ownedChangeCount)
-                selectedRange = replacementRange
-                displayedText = text
-                return true
-            }
+            if let value = try? Self.textValue(from: element), value == expected { return true }
         } while Date() < deadline
-
-        snapshot.restore(to: pasteboard, ifOwnedAt: ownedChangeCount)
         return false
     }
 
-    private func accessibilityReplacingSelection(
-        on element: AXUIElement,
-        with text: String,
-        selectReplacement: Bool
-    ) -> Bool {
-        let previousRange = selectedRange
-        guard Self.setSelectionRange(previousRange, on: element),
-              AXUIElementSetAttributeValue(
-                element,
-                kAXSelectedTextAttribute as CFString,
-                text as CFString
-              ) == .success else {
-            return false
-        }
-
-        let replacementRange = CFRange(
-            location: previousRange.location,
-            length: (text as NSString).length
-        )
-        let nextRange = selectReplacement
-            ? replacementRange
-            : CFRange(location: replacementRange.location + replacementRange.length, length: 0)
-        guard let currentElement = Self.focusedEditableElement(for: processIdentifier),
-              let value = try? Self.textValue(from: currentElement),
-              Self.text(in: value, at: replacementRange) == text,
-              Self.setSelectionRange(nextRange, on: currentElement) else {
-            return false
-        }
-        selectedRange = replacementRange
-        displayedText = text
-        return true
-    }
-
-    private static func postPasteShortcut() -> Bool {
+    private func postPasteShortcut() -> Bool {
         guard let source = CGEventSource(stateID: .combinedSessionState),
               let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else {
@@ -206,8 +170,8 @@ final class InlineSelectionSlot {
         }
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
-        keyDown.post(tap: .cghidEventTap)
-        keyUp.post(tap: .cghidEventTap)
+        keyDown.postToPid(processIdentifier)
+        keyUp.postToPid(processIdentifier)
         return true
     }
 
@@ -247,14 +211,6 @@ final class InlineSelectionSlot {
         return text
     }
 
-    private static func text(in value: String, at range: CFRange) -> String? {
-        guard range.location >= 0, range.length >= 0 else { return nil }
-        let value = value as NSString
-        let nsRange = NSRange(location: range.location, length: range.length)
-        guard NSMaxRange(nsRange) <= value.length else { return nil }
-        return value.substring(with: nsRange)
-    }
-
     private static func selectedText(from element: AXUIElement) throws -> String {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
@@ -284,16 +240,6 @@ final class InlineSelectionSlot {
             throw InlineSelectionError.selectionRangeUnavailable
         }
         return range
-    }
-
-    private static func setSelectionRange(_ range: CFRange, on element: AXUIElement) -> Bool {
-        var range = range
-        guard let value = AXValueCreate(.cfRange, &range) else { return false }
-        return AXUIElementSetAttributeValue(
-            element,
-            kAXSelectedTextRangeAttribute as CFString,
-            value
-        ) == .success
     }
 
     private static func isSettable(_ element: AXUIElement, attribute: CFString) -> Bool {

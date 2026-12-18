@@ -99,7 +99,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-for command_name in swift codesign launchctl plutil security curl; do
+for command_name in swift codesign launchctl plutil security curl openssl open; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Missing required command: $command_name" >&2
     exit 1
@@ -130,19 +130,8 @@ if [ -z "$openpe_server_bin" ] || [ ! -x "$openpe_server_bin" ]; then
 fi
 openpe_server_bin="$(cd "$(dirname "$openpe_server_bin")" && pwd)/$(basename "$openpe_server_bin")"
 
-account="$(id -un)"
-for service in com.openpe.promptenhancer.api-key com.openpe.promptenhancer.server-token; do
-  if ! /usr/bin/security find-generic-password -a "$account" -s "$service" >/dev/null 2>&1; then
-    echo "Missing Keychain item: $service" >&2
-    echo "Run $project_root/scripts/configure.sh before installation." >&2
-    exit 1
-  fi
-done
-
-if [ ! -f "$config_file" ]; then
-  echo "Missing OpenPE configuration: $config_file" >&2
-  echo "Run $project_root/scripts/configure.sh before installation." >&2
-  exit 1
+if [ "$codesign_identity" = "-" ] && [ ! -f "$local_signing_environment" ]; then
+  "$project_root/scripts/setup-local-signing.sh"
 fi
 
 if [ "$codesign_identity" = "-" ] && [ -f "$local_signing_environment" ]; then
@@ -178,16 +167,31 @@ bundle="$app_parent/OpenPE Hotkey.app"
 staging_root="$(mktemp -d)"
 trap 'rm -rf "$staging_root"' EXIT
 staged_bundle="$staging_root/OpenPE Hotkey.app"
-mkdir -p "$staged_bundle/Contents/MacOS"
+resources="$staged_bundle/Contents/Resources"
+mkdir -p "$staged_bundle/Contents/MacOS" "$resources/CodexPlugin"
 cp "$source_binary" "$staged_bundle/Contents/MacOS/OpenPEHotkey"
 cp "$project_root/config/Info.plist" "$staged_bundle/Contents/Info.plist"
+cp "$project_root/assets/AppIcon.icns" "$resources/AppIcon.icns"
+cp "$openpe_server_bin" "$resources/openpe-server"
+cp -R "$project_root/.codex-plugin" "$resources/CodexPlugin/.codex-plugin"
+cp -R "$project_root/.agents" "$resources/CodexPlugin/.agents"
+cp -R "$project_root/skills" "$resources/CodexPlugin/skills"
 chmod 755 "$staged_bundle/Contents/MacOS/OpenPEHotkey"
+chmod 755 "$resources/openpe-server"
 if [ -n "$codesign_keychain" ]; then
   /usr/bin/codesign --force --deep --sign "$codesign_identity" --keychain "$codesign_keychain" "$staged_bundle"
 else
   /usr/bin/codesign --force --deep --sign "$codesign_identity" "$staged_bundle"
 fi
 /usr/bin/codesign --verify --deep --strict "$staged_bundle"
+
+# Build an upgrade candidate without touching the running app or login settings.
+if [ "${OPENPE_STAGE_ONLY:-0}" = 1 ]; then
+  mkdir -p "$app_parent"
+  [ ! -e "$bundle" ] || exit 1
+  mv "$staged_bundle" "$bundle"
+  exit 0
+fi
 
 user_domain="gui/$(id -u)"
 /bin/launchctl bootout "$user_domain/com.openpe.promptenhancer.hotkey" >/dev/null 2>&1 || true
@@ -207,65 +211,39 @@ support_dir="$HOME/Library/Application Support/CodexOpenPEHotkey"
 logs_dir="$HOME/Library/Logs"
 launch_agents_dir="$HOME/Library/LaunchAgents"
 mkdir -p "$support_dir" "$logs_dir" "$launch_agents_dir"
-cp "$project_root/scripts/openpe-server-launcher.sh" "$support_dir/openpe-server-launcher"
-chmod 755 "$support_dir/openpe-server-launcher"
-printf 'OPENPE_SERVER_BIN=%q\nOPENPE_ENV_FILE=%q\nOPENPE_LISTEN_ADDR=%q\n' \
-  "$openpe_server_bin" \
-  "$config_file" \
-  "127.0.0.1:18980" > "$support_dir/runtime.env"
-chmod 600 "$support_dir/runtime.env"
-
-server_plist="$launch_agents_dir/com.openpe.promptenhancer.server.plist"
+chmod 700 "$support_dir"
+server_token_file="$support_dir/server-token"
+if [ ! -s "$server_token_file" ]; then
+  temporary_token_file="$(mktemp "$support_dir/server-token.XXXXXX")"
+  /usr/bin/openssl rand -hex 32 > "$temporary_token_file"
+  chmod 600 "$temporary_token_file"
+  mv "$temporary_token_file" "$server_token_file"
+fi
 hotkey_plist="$launch_agents_dir/com.openpe.promptenhancer.hotkey.plist"
-cp "$project_root/launchd/com.openpe.promptenhancer.server.plist" "$server_plist"
 cp "$project_root/launchd/com.openpe.promptenhancer.hotkey.plist" "$hotkey_plist"
 
-/usr/libexec/PlistBuddy -c "Set :ProgramArguments:0 $support_dir/openpe-server-launcher" "$server_plist"
-/usr/bin/plutil -replace StandardOutPath -string "$logs_dir/openpe-server.log" "$server_plist"
-/usr/bin/plutil -replace StandardErrorPath -string "$logs_dir/openpe-server-error.log" "$server_plist"
 /usr/libexec/PlistBuddy -c "Set :ProgramArguments:0 $bundle/Contents/MacOS/OpenPEHotkey" "$hotkey_plist"
+/usr/libexec/PlistBuddy -c "Add :ProgramArguments:1 string --background" "$hotkey_plist" 2>/dev/null || \
+  /usr/libexec/PlistBuddy -c "Set :ProgramArguments:1 --background" "$hotkey_plist"
 /usr/bin/plutil -replace EnvironmentVariables.OPENPE_HOTKEY -string "$hotkey" "$hotkey_plist"
 /usr/bin/plutil -replace StandardOutPath -string "$logs_dir/openpe-hotkey.log" "$hotkey_plist"
 /usr/bin/plutil -replace StandardErrorPath -string "$logs_dir/openpe-hotkey-error.log" "$hotkey_plist"
-/usr/bin/plutil -lint "$server_plist" "$hotkey_plist" >/dev/null
-
-if [ "$(/usr/bin/plutil -extract ProgramArguments raw "$server_plist")" != 1 ] ||
-   [ "$(/usr/bin/plutil -extract ProgramArguments.0 raw "$server_plist")" != "$support_dir/openpe-server-launcher" ]; then
-  echo "Invalid ProgramArguments in $server_plist" >&2
-  exit 1
-fi
-if [ "$(/usr/bin/plutil -extract ProgramArguments raw "$hotkey_plist")" != 1 ] ||
+/usr/bin/plutil -lint "$hotkey_plist" >/dev/null
+if [ "$(/usr/bin/plutil -extract ProgramArguments raw "$hotkey_plist")" != 2 ] ||
    [ "$(/usr/bin/plutil -extract ProgramArguments.0 raw "$hotkey_plist")" != "$bundle/Contents/MacOS/OpenPEHotkey" ]; then
   echo "Invalid ProgramArguments in $hotkey_plist" >&2
   exit 1
 fi
 
-bootstrap_agent() {
-  local label="$1"
-  local plist="$2"
-  local attempt
-  for attempt in 1 2 3; do
-    if /bin/launchctl bootstrap "$user_domain" "$plist" >/dev/null 2>&1 &&
-       /bin/launchctl print "$user_domain/$label" >/dev/null 2>&1; then
-      return 0
-    fi
-    /bin/launchctl bootout "$user_domain/$label" >/dev/null 2>&1 || true
-    /bin/sleep 1
-  done
-  echo "Failed to load LaunchAgent after 3 attempts: $label" >&2
-  return 1
-}
-
-bootstrap_agent com.openpe.promptenhancer.server "$server_plist"
-bootstrap_agent com.openpe.promptenhancer.hotkey "$hotkey_plist"
+/usr/bin/open "$bundle" --args --setup
 
 if [ "$codesign_identity" = "-" ]; then
-  echo "The app uses an ad-hoc signature. macOS may require Accessibility approval after updates."
-  echo "Run scripts/setup-local-signing.sh once to create a stable local identity."
+  echo "The app uses an explicitly requested ad-hoc signature."
 else
   echo "Signing identity: $codesign_identity"
 fi
 
 echo "Installed $bundle"
 echo "Configured hotkey: $hotkey"
-echo "Run scripts/status.sh to verify the helper and its actual Accessibility state."
+echo "OpenPE Hotkey was opened so credentials and settings can be confirmed by the installed app."
+echo "Click Save once, then run scripts/status.sh to verify the helper and Accessibility state."

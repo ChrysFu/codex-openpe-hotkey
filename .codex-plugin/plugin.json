@@ -1,7 +1,7 @@
 {
   "name": "codex-openpe-hotkey",
-  "version": "0.5.1",
-  "description": "Enhance selected Codex desktop prompts with a configurable hotkey, inline progress, cancellation, and single-step undo on macOS and Windows.",
+  "version": "0.6.0",
+  "description": "Enhance selected Codex prompts on macOS and Windows. macOS adds a progress panel, three detail levels and automatic attachment handling.",
   "author": {
     "name": "Codex OpenPE Hotkey Contributors"
   },
@@ -17,8 +17,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Codex OpenPE Hotkey",
-    "shortDescription": "Prompt hotkeys with inline progress and undo.",
-    "longDescription": "Installs, configures, and diagnoses macOS and Windows helpers that enhance selected Codex prompts through openPE, show animated progress inside the composer, support cancellation, and preserve native undo.",
+    "shortDescription": "Enhance selected Codex prompts with a hotkey.",
+    "longDescription": "Install and diagnose prompt enhancement, cancellation and undo. On macOS, attachment sensing sends supported content to the configured provider when triggered.",
     "developerName": "Codex OpenPE Hotkey Contributors",
     "category": "Productivity",
     "capabilities": [

@@ -7,11 +7,11 @@ description: Install, configure, verify, diagnose, or uninstall the Codex OpenPE
 
 ## Overview
 
-Operate the plugin's local desktop helper without exposing secrets or modifying unrelated Codex settings. The helper only handles selected text in allowed applications. It defaults to `com.openai.codex` on macOS and the `Codex` or `ChatGPT` process on Windows.
+Operate the plugin's local desktop helper without exposing secrets or modifying unrelated Codex settings. The helper operates in allowed applications. With macOS attachment sensing enabled (default), the hotkey automatically sends linked document text or images to the configured provider. Use a blank composer with no attachments for text-only tests. It defaults to `com.openai.codex` on macOS and the `Codex` or `ChatGPT` process on Windows.
 
 ## Resolve Paths
 
-Set `skill_dir` to the directory containing this `SKILL.md`, then resolve the plugin root as `skill_dir/../..`. Use scripts from `<plugin-root>/scripts/`; do not guess cache paths or copy script bodies into shell commands.
+Set `skill_dir` to the directory containing this `SKILL.md`, then resolve the plugin root as `skill_dir/../..`. For packaged installs with no bundled scripts, use the installed settings panel and the matching release source checkout for script-based checks. Use scripts from `<plugin-root>/scripts/`; do not guess cache paths or copy script bodies into shell commands.
 
 ## Select Platform
 
@@ -28,7 +28,7 @@ Set `skill_dir` to the directory containing this `SKILL.md`, then resolve the pl
 5. Never print, read back, log, or place API keys or bearer tokens on a command line.
 6. On macOS source installations, run `scripts/configure.sh` when needed, run `scripts/setup-local-signing.sh` once, then run `scripts/install.sh`. Ask the user to authorize `OpenPE Hotkey` only after `scripts/status.sh` reports `accessibility: unavailable`; do not infer permission from the System Settings toggle alone.
 7. On Windows source installations, run `scripts/windows/install.ps1`; it stores credentials in Windows Credential Manager and creates a per-user Startup shortcut. Do not request administrator elevation.
-8. Require the installer health check or platform status script to pass, including the installed LaunchAgent/Startup target path. Then have the user select a harmless prompt in Codex, press the platform hotkey, keep Codex focused, and confirm inline progress is replaced by an enhanced prompt.
+8. Require the installer health check or platform status script to pass, including the installed LaunchAgent/Startup target path. Then have the user select a harmless prompt in Codex, press the platform hotkey, keep Codex focused, and confirm the result replaces the selection after floating progress on macOS or inline progress on Windows.
 9. Verify cancellation by starting another harmless enhancement and pressing the same configured hotkey again. The original text should return only while the helper still owns the selected range.
 10. Verify undo after a completed enhancement: use `Command+Z` on macOS or `Ctrl+Z` on Windows and confirm the originally selected prompt, including its leading/trailing spaces and line endings, is restored in one step.
 
@@ -47,7 +47,7 @@ Interpret common results as follows:
 
 - `accessibility: unavailable`: the running helper itself failed `AXIsProcessTrusted()`. If this is the first stable-signature install, remove the stale entry, add the installed app once in Accessibility settings, and restart the hotkey LaunchAgent. Do not repeatedly reopen System Settings.
 - `frontmost application is not allowed`: keep Codex focused or adjust `OPENPE_ALLOWED_BUNDLE_IDS` intentionally.
-- `inline selection changed`: the user moved the selection; the result is copied instead of applied.
+- `inline selection changed`: the user moved the selection; on macOS the edit is cancelled; Windows can use the clipboard fallback.
 - `enhancement request cancelled by hotkey`: the user pressed the configured enhancement shortcut again; this is an expected cancellation, not a service failure.
 - `enhancement request failed`: verify local server health, gateway model availability, and the configured timeout.
 - Repeated permission loss after rebuild: run `scripts/setup-local-signing.sh` and reinstall. Do not replace that identity with ad-hoc signatures during later updates.

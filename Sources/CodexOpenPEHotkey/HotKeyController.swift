@@ -8,7 +8,34 @@ final class HotKeyController {
     private let client: OpenPEClient
     private var hotKey: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
-    private var activeSession: ActiveSession?
+    private let feedback = FeedbackPanel()
+    private var anchor: CGRect?
+
+    private func present(_ phase: FeedbackPhase) {
+        let shortcut = configuration.hotKeyShortcut.displayName
+            .replacingOccurrences(of: "Option+", with: "⌥")
+            .replacingOccurrences(of: "Command+", with: "⌘")
+            .replacingOccurrences(of: "Control+", with: "⌃")
+            .replacingOccurrences(of: "Shift+", with: "⇧")
+        feedback.present(phase, near: anchor, language: configuration.progressLanguage, shortcut: shortcut)
+    }
+
+    private var dismissNotice: DispatchWorkItem?
+
+    private func notice(_ zh: String, _ en: String) {
+        dismissNotice?.cancel()
+        let message = configuration.progressLanguage == .chinese ? zh : en
+        showProgress?(message)
+        present(.failed(message))
+        let work = DispatchWorkItem { [weak self] in self?.showProgress?("") }
+        dismissNotice = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    }
+
+    var showProgress: ((String) -> Void)?
+    private var activeSession: ActiveSession? {
+        didSet { showProgress?(activeSession.map { progressText(for: $0) } ?? "") }
+    }
 
     init(configuration: RuntimeConfiguration) {
         self.configuration = configuration
@@ -59,9 +86,14 @@ final class HotKeyController {
                 configuration.hotKeyShortcut.displayName
             )
         }
+        FileArrival.shared.start()
     }
 
     func stop() {
+        FileArrival.shared.stop()
+        dismissNotice?.cancel()
+        showProgress?("")
+        feedback.hideFeedback()
         activeSession?.cancel()
         activeSession = nil
         if let hotKey { UnregisterEventHotKey(hotKey) }
@@ -75,6 +107,11 @@ final class HotKeyController {
         if let activeSession {
             activeSession.cancel()
             self.activeSession = nil
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == activeSession.slot.processIdentifier {
+                present(.cancelled)
+            } else {
+                feedback.hideFeedback()
+            }
             Diagnostics.log("enhancement request cancelled by hotkey")
             return
         }
@@ -92,44 +129,107 @@ final class HotKeyController {
         }
 
         do {
+            anchor = nil
             let slot = try InlineSelectionSlot.capture()
             guard slot.processIdentifier == frontmostApplication.processIdentifier else {
                 throw HotKeyError.focusedApplicationMismatch
             }
-            guard let token = KeychainStore.string(
-                service: configuration.serverTokenService,
-                account: configuration.keychainAccount
-            ) else {
-                throw HotKeyError.serverTokenUnavailable
-            }
-
+            anchor = slot.feedbackAnchor
             let textBoundary = try InlineTextBoundary(slot.originalText)
-            let session = ActiveSession(
-                slot: slot,
-                textBoundary: textBoundary,
-                expectedProcessIdentifier: slot.processIdentifier
-            )
-            let initialProgress = progressText(for: session)
-            guard slot.replaceProgress(with: initialProgress) else {
-                throw HotKeyError.inlineProgressUnavailable
-            }
-            session.inlineActive = true
+            let session = ActiveSession(slot: slot, textBoundary: textBoundary)
+            dismissNotice?.cancel()
             activeSession = session
-            startProgressTimer(for: session)
-
-            session.task = try client.enhance(
-                prompt: textBoundary.requestText,
-                bearerToken: token
-            ) { [weak self, weak session] result in
-                DispatchQueue.main.async {
-                    guard let self, let session, self.activeSession === session else { return }
-                    self.finish(session: session, result: result)
-                }
+            guard session.references.count <= 10 else { abort(session, .failed("附件过多 · 最多 10 个")); return }
+        let urls = session.references.compactMap(\.url)
+            if session.references.isEmpty {
+                send(session)
+            } else if urls.count != session.references.count {
+                abort(session, .failed("未获取附件路径 · 请重新粘贴文件"))
+                Diagnostics.log("attachment path unavailable; request stopped")
+            } else {
+                extract(urls, session)
             }
-            Diagnostics.log("enhancement request started")
         } catch {
+            if case InlineSelectionError.noSelectedText = error {
+                notice("请先选中文字", "Select text first")
+            } else {
+                notice("请检查选区和设置", "Check selection and settings")
+            }
             Diagnostics.log("hotkey failed: \(error.localizedDescription)")
             NSSound.beep()
+        }
+    }
+
+    private func stage(_ message: String) {
+        showProgress?(message)
+        present(.stage(message))
+    }
+
+    private func abort(_ session: ActiveSession, _ phase: FeedbackPhase) {
+        guard activeSession === session else { return }
+        activeSession = nil
+        session.cancel()
+        present(phase)
+    }
+
+    private func extract(_ urls: [URL], _ session: ActiveSession) {
+        stage("已识别 \(urls.count) 个附件")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak session] in
+            var parts: [AttachmentReader.Part] = []
+            var bytes = 0
+            for (i, url) in urls.enumerated() {
+                guard session != nil else { return }
+                DispatchQueue.main.async { [weak self, weak session] in
+                    guard let self, let session, self.activeSession === session else { return }
+                    self.stage("正在读取全文 \(i+1)/\(urls.count)")
+                }
+                guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+                      size <= AttachmentReader.maxBytes - bytes,
+                      let part = autoreleasepool(invoking: { AttachmentReader.load(url) }) else { break }
+                bytes += size
+                parts.append(part)
+            }
+            let documents = parts
+            DispatchQueue.main.async { [weak self, weak session] in
+                guard let self, let session, self.activeSession === session else { return }
+                guard documents.count == urls.count else {
+                    self.abort(session, .failed("附件读取不完整或超过 25 MB · 已停止"))
+                    return
+                }
+                self.send(session, documents: documents)
+            }
+        }
+    }
+
+    private func send(_ session: ActiveSession, documents: [AttachmentReader.Part] = []) {
+        guard activeSession === session, session.slot.stillSelected, session.attachmentsMatch else {
+            abort(session, .changed); return
+        }
+        let completion: (Result<String, Error>) -> Void = { [weak self, weak session] result in
+            DispatchQueue.main.async {
+                guard let self, let session, self.activeSession === session else { return }
+                self.finish(session: session, result: result)
+            }
+        }
+        do {
+            session.startedAt = ProcessInfo.processInfo.systemUptime
+            if documents.isEmpty {
+                guard let token = ServerTokenStore.string() else { throw HotKeyError.serverTokenUnavailable }
+                let prompt = PromptContext(files: []).request(session.textBoundary.requestText,
+                                                            detail: session.detail, decision: .textOnly)
+                session.task = try client.enhance(prompt: prompt, bearerToken: token, completion: completion)
+                present(.running(count: session.count, seconds: 0))
+                Diagnostics.log("enhancement request started")
+            } else {
+                session.task = try AttachmentClient.send(documents, original: session.textBoundary.requestText,
+                                                         detail: session.detail, completion: completion)
+                stage("已提交 \(documents.count) 个附件 · 正在优化")
+                Diagnostics.log("automatic enhancement started with \(documents.count) complete attachments")
+            }
+            showProgress?(progressText(for: session))
+            startProgressTimer(for: session)
+        } catch {
+            abort(session, .failed("生成失败，请检查模型设置"))
         }
     }
 
@@ -143,73 +243,61 @@ final class HotKeyController {
     }
 
     private func updateProgress(for session: ActiveSession) {
-        guard session.inlineActive else {
-            session.timer?.invalidate()
+        guard session.slot.stillSelected, session.attachmentsMatch else {
+            session.cancel()
+            activeSession = nil
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == session.slot.processIdentifier {
+                present(.changed)
+            } else {
+                feedback.hideFeedback()
+            }
+            Diagnostics.log("focus or draft changed; enhancement cancelled")
             return
         }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == session.expectedProcessIdentifier else {
-            session.timer?.invalidate()
-            session.inlineActive = false
-            let restored = session.slot.restoreOriginalText()
-            Diagnostics.log(restored
-                ? "focus changed; original text restored while request continues"
-                : "focus changed; inline ownership lost while request continues")
-            return
+        anchor = session.slot.feedbackAnchor ?? anchor
+        if session.references.isEmpty {
+            present(.running(count: session.count, seconds: session.elapsed))
+        } else {
+            present(.stage("正在优化 · \(session.references.count) 个附件 · \(session.elapsed) 秒"))
         }
-
         session.frameIndex += 1
-        let nextProgress = progressText(for: session)
-        guard session.slot.replaceProgress(with: nextProgress) else {
-            session.timer?.invalidate()
-            session.inlineActive = false
-            Diagnostics.log("inline selection changed; result will be copied only")
-            return
-        }
+        showProgress?(progressText(for: session))
     }
 
     private func finish(session: ActiveSession, result: Result<String, Error>) {
         session.timer?.invalidate()
-        session.timer = nil
-
-        switch result {
-        case .success(let enhancedPrompt):
-            guard let finalPrompt = try? session.textBoundary.restoringBoundary(around: enhancedPrompt) else {
-                if session.inlineActive {
-                    _ = session.slot.restoreOriginalText()
-                }
-                Diagnostics.log("enhancement request failed: enhanced prompt was empty")
+        activeSession = nil
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == session.slot.processIdentifier else {
+            feedback.hideFeedback()
+            return
+        }
+        guard session.slot.stillSelected, session.attachmentsMatch else {
+            present(.changed)
+            return
+        }
+        do {
+            let finalPrompt = try session.textBoundary.restoringBoundary(around: result.get())
+            guard session.slot.replaceWithFinalText(finalPrompt) else {
+                present(.unconfirmed)
+                Diagnostics.log("draft changed or paste unconfirmed; no retry")
                 NSSound.beep()
-                break
+                return
             }
-            let sameApplication = NSWorkspace.shared.frontmostApplication?.processIdentifier ==
-                session.expectedProcessIdentifier
-            if session.inlineActive, sameApplication,
-               session.slot.replaceWithFinalText(finalPrompt) {
-                Diagnostics.log("enhanced text applied inline")
+            present(.applied)
+            Diagnostics.log("enhanced text applied inline")
+        } catch {
+            if case OpenPEClientError.httpError(let status, _) = error {
+                notice("生成失败 · HTTP \(status) · 检查模型", "HTTP \(status) · Check model")
             } else {
-                if session.inlineActive {
-                    _ = session.slot.restoreOriginalText()
-                }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(finalPrompt, forType: .string)
-                Diagnostics.log("enhanced text copied; inline replacement skipped")
-                NSSound.beep()
-            }
-        case .failure(let error):
-            if session.inlineActive {
-                _ = session.slot.restoreOriginalText()
+                notice("生成失败 · 检查服务", "Check OpenPE service")
             }
             Diagnostics.log("enhancement request failed: \(error.localizedDescription)")
             NSSound.beep()
         }
-
-        session.inlineActive = false
-        session.task = nil
-        activeSession = nil
     }
 
     private func progressText(for session: ActiveSession) -> String {
-        let elapsed = Int(Date().timeIntervalSince(session.startedAt))
+        let elapsed = session.elapsed
         return ProgressIndicator(
             elapsedSeconds: elapsed,
             frameIndex: session.frameIndex,
@@ -221,29 +309,30 @@ final class HotKeyController {
 private final class ActiveSession {
     let slot: InlineSelectionSlot
     let textBoundary: InlineTextBoundary
-    let expectedProcessIdentifier: pid_t
-    let startedAt = Date()
+    let detail = PromptDetail.current
+    let references: [AttachmentReference]
+    let sensing = PromptDetail.senseAttachments
+    var attachmentsMatch: Bool { !sensing || slot.attachments == references }
+    var startedAt = ProcessInfo.processInfo.systemUptime
+    var elapsed: Int { Int(ProcessInfo.processInfo.systemUptime - startedAt) }
+    let count: Int
     var frameIndex = 0
-    var inlineActive = false
     var timer: Timer?
     var task: URLSessionDataTask?
 
     init(
         slot: InlineSelectionSlot,
-        textBoundary: InlineTextBoundary,
-        expectedProcessIdentifier: pid_t
+        textBoundary: InlineTextBoundary
     ) {
+        self.references = sensing ? slot.attachments : []
+        self.count = slot.originalText.count
         self.slot = slot
         self.textBoundary = textBoundary
-        self.expectedProcessIdentifier = expectedProcessIdentifier
     }
 
     func cancel() {
         timer?.invalidate()
         task?.cancel()
-        if inlineActive {
-            _ = slot.restoreOriginalText()
-        }
     }
 }
 
@@ -252,7 +341,6 @@ enum HotKeyError: LocalizedError {
     case hotKeyRegistrationFailed(OSStatus, String)
     case focusedApplicationMismatch
     case serverTokenUnavailable
-    case inlineProgressUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -264,8 +352,6 @@ enum HotKeyError: LocalizedError {
             return "Focused text control does not belong to the frontmost application"
         case .serverTokenUnavailable:
             return "OpenPE server token is missing from Keychain"
-        case .inlineProgressUnavailable:
-            return "Selected text could not be replaced with inline progress"
         }
     }
 }

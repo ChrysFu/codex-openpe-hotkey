@@ -7,6 +7,8 @@ dist_dir="${DIST_DIR:-$project_root/dist}"
 server_binary="${OPENPE_SERVER_BINARY:-$dist_dir/openpe-server}"
 product_name="Codex-OpenPE-Hotkey-$version-macOS-universal"
 output_dmg="$dist_dir/$product_name.dmg"
+codesign_identity="${CODESIGN_IDENTITY:--}"
+codesign_keychain="${CODESIGN_KEYCHAIN:-}"
 
 for command_name in swift lipo codesign hdiutil plutil jq; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
@@ -64,8 +66,8 @@ mkdir -p "$bundle/Contents/MacOS" "$resources/CodexPlugin"
 lipo -create "$arm64_binary_dir/OpenPEHotkey" "$x86_64_binary_dir/OpenPEHotkey" \
   -output "$bundle/Contents/MacOS/OpenPEHotkey"
 cp "$project_root/config/Info.plist" "$bundle/Contents/Info.plist"
+cp "$project_root/assets/AppIcon.icns" "$resources/AppIcon.icns"
 cp "$server_binary" "$resources/openpe-server"
-cp "$project_root/scripts/openpe-server-launcher.sh" "$resources/openpe-server-launcher.sh"
 cp "$project_root/scripts/uninstall.sh" "$resources/uninstall.sh"
 cp "$project_root/LICENSE" "$resources/LICENSE"
 cp "$project_root/THIRD_PARTY_NOTICES.md" "$resources/THIRD_PARTY_NOTICES.md"
@@ -73,13 +75,16 @@ cp -R "$project_root/.codex-plugin" "$resources/CodexPlugin/.codex-plugin"
 cp -R "$project_root/.agents" "$resources/CodexPlugin/.agents"
 cp -R "$project_root/skills" "$resources/CodexPlugin/skills"
 chmod 755 "$bundle/Contents/MacOS/OpenPEHotkey" "$resources/openpe-server" \
-  "$resources/openpe-server-launcher.sh" "$resources/uninstall.sh"
+  "$resources/uninstall.sh"
 ln -s /Applications "$volume_root/Applications"
 
-# Ad-hoc signing gives the nested executables and app a consistent local identity.
-codesign --force --sign - "$resources/openpe-server"
-codesign --force --sign - "$bundle/Contents/MacOS/OpenPEHotkey"
-codesign --force --deep --sign - "$bundle"
+codesign_arguments=(--force --sign "$codesign_identity")
+if [ -n "$codesign_keychain" ]; then
+  codesign_arguments+=(--keychain "$codesign_keychain")
+fi
+codesign "${codesign_arguments[@]}" "$resources/openpe-server"
+codesign "${codesign_arguments[@]}" "$bundle/Contents/MacOS/OpenPEHotkey"
+codesign "${codesign_arguments[@]}" "$bundle"
 codesign --verify --deep --strict --verbose=2 "$bundle"
 
 rm -f "$output_dmg"
@@ -96,7 +101,9 @@ trap 'hdiutil detach -quiet "$mount_point" >/dev/null 2>&1 || true; rm -rf "$sta
 codesign --verify --deep --strict --verbose=2 "$mounted_bundle"
 gatekeeper_result="$staging_root/gatekeeper.txt"
 gatekeeper_status="$(spctl --status 2>&1 || true)"
-if printf '%s\n' "$gatekeeper_status" | grep -qi "disabled"; then
+if [ "$codesign_identity" != "-" ]; then
+  echo "Packaged with signing identity: $codesign_identity"
+elif printf '%s\n' "$gatekeeper_status" | grep -qi "disabled"; then
   echo "Gatekeeper assessments are disabled; skipped unsigned distribution classification."
 else
   if spctl -a -vv --type execute "$mounted_bundle" 2>"$gatekeeper_result"; then
@@ -111,6 +118,7 @@ else
   fi
 fi
 test -x "$mounted_bundle/Contents/Resources/openpe-server"
+test -f "$mounted_bundle/Contents/Resources/AppIcon.icns"
 test -x "$mounted_bundle/Contents/Resources/uninstall.sh"
 test -f "$mounted_bundle/Contents/Resources/CodexPlugin/.agents/plugins/marketplace.json"
 test -f "$mounted_bundle/Contents/Resources/CodexPlugin/skills/codex-openpe-hotkey/SKILL.md"

@@ -150,12 +150,15 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
         }
         _ = try HotKeyShortcut(hotKey)
         return SetupConfiguration(
+            provider: ModelProvider.detect(baseURL: baseURL),
             apiKey: apiKey,
             baseURL: baseURL,
             model: model,
             language: languagePopup.indexOfSelectedItem == 0 ? "zh" : "en",
             progressLanguage: progressLanguagePopup.indexOfSelectedItem == 0 ? "zh" : "en",
-            hotKey: hotKey
+            hotKey: hotKey,
+            timeoutSeconds: 60,
+            launchAtLogin: true
         )
     }
 

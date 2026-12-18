@@ -3,20 +3,20 @@ set -u
 
 failed=0
 user_domain="gui/$(id -u)"
+hotkey_job_loaded=false
 
 check_job() {
   local label="$1"
   if output="$(/bin/launchctl print "$user_domain/$label" 2>/dev/null)"; then
+    hotkey_job_loaded=true
     state="$(printf '%s\n' "$output" | awk -F'= ' '/^[[:space:]]*state =/{print $2; exit}')"
     pid="$(printf '%s\n' "$output" | awk -F'= ' '/^[[:space:]]*pid =/{print $2; exit}')"
     echo "$label: state=${state:-unknown} pid=${pid:-none}"
   else
     echo "$label: not loaded"
-    failed=1
   fi
 }
 
-check_job com.openpe.promptenhancer.server
 check_job com.openpe.promptenhancer.hotkey
 
 if health="$(/usr/bin/curl --fail --silent --show-error --max-time 5 http://127.0.0.1:18980/healthz 2>/dev/null)"; then
@@ -61,18 +61,49 @@ else
   failed=1
 fi
 
+helper_pid="$(/usr/bin/pgrep -x OpenPEHotkey | /usr/bin/head -n 1 || true)"
+if [ -n "$helper_pid" ]; then
+  echo "hotkey app process: running pid=$helper_pid"
+elif [ "$hotkey_job_loaded" != true ]; then
+  echo "hotkey app process: not running"
+  failed=1
+fi
+
 configured_hotkey="$(/usr/bin/plutil -extract EnvironmentVariables.OPENPE_HOTKEY raw "$hotkey_plist" 2>/dev/null || true)"
 echo "configured hotkey: ${configured_hotkey:-Option+Q (legacy default)}"
 
-log_file="$HOME/Library/Logs/openpe-hotkey-error.log"
+log_file="$HOME/Library/Logs/openpe-hotkey-diagnostics.log"
+if [ ! -f "$log_file" ]; then
+  log_file="$HOME/Library/Logs/openpe-hotkey-error.log"
+fi
 if [ -f "$log_file" ]; then
-  latest_start="$(/usr/bin/awk '/started with .*accessibility=/{line=$0} END{print line}' "$log_file")"
-  case "$latest_start" in
+  log_is_current=true
+  if [ -n "$helper_pid" ]; then
+    process_start_text="$(/bin/ps -p "$helper_pid" -o lstart= 2>/dev/null || true)"
+    process_start_epoch="$(LC_ALL=C /bin/date -j -f '%a %b %e %T %Y' "$process_start_text" +%s 2>/dev/null || true)"
+    log_modified_epoch="$(/usr/bin/stat -f %m "$log_file" 2>/dev/null || true)"
+    if [ -n "$process_start_epoch" ] && [ -n "$log_modified_epoch" ] &&
+       [ "$log_modified_epoch" -lt "$process_start_epoch" ]; then
+      log_is_current=false
+    fi
+  fi
+  latest_state="$(/usr/bin/awk '
+    /permission changed; accessibility=|started with .*accessibility=|accessibility permission unavailable|startup failed:/ { line=$0 }
+    END { print line }
+  ' "$log_file")"
+  if [ "$log_is_current" != true ]; then
+    echo "accessibility: not reported by the current app process"
+    failed=1
+  else case "$latest_state" in
     *"accessibility=available"*)
       echo "accessibility: available"
       ;;
-    *"accessibility=unavailable"*)
+    *"accessibility=unavailable"*|*"accessibility permission unavailable"*)
       echo "accessibility: unavailable"
+      failed=1
+      ;;
+    *"startup failed:"*)
+      echo "accessibility: helper startup failed"
       failed=1
       ;;
     *)
@@ -80,6 +111,7 @@ if [ -f "$log_file" ]; then
       failed=1
       ;;
   esac
+  fi
   echo "recent hotkey diagnostics:"
   tail -n 5 "$log_file"
 else

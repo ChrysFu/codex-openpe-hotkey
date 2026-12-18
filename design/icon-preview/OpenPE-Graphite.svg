@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>OpenPE — Graphite</title>
+  <defs>
+    <linearGradient id="graphite" x1="0" y1="0" x2=".32" y2="1">
+      <stop stop-color="#383a40"/>
+      <stop offset=".54" stop-color="#222429"/>
+      <stop offset="1" stop-color="#141519"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#ffffff" stop-opacity=".25"/>
+      <stop offset=".6" stop-color="#ffffff" stop-opacity=".045"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".10"/>
+    </linearGradient>
+    <path id="base" d="M390 100 H634 C734 100 784 100 835 134 C858 149 875 166 890 189 C924 240 924 290 924 390 V634 C924 734 924 784 890 835 C875 858 858 875 835 890 C784 924 734 924 634 924 H390 C290 924 240 924 189 890 C166 875 149 858 134 835 C100 784 100 734 100 634 V390 C100 290 100 240 134 189 C149 166 166 149 189 134 C240 100 290 100 390 100Z"/>
+  </defs>
+  <use href="#base" fill="url(#graphite)" stroke="url(#rim)" stroke-width="4"/>
+  <g fill="#fafbfc">
+    <path d="M273 305 H376 C398 305 412 314 423 334 L584 639 H751 A44 44 0 0 1 751 727 H558 C536 727 522 718 511 698 L350 393 H273 A44 44 0 0 1 273 305Z"/>
+    <path d="M552 305 H624 C664 305 681 291 693 245 Q697 230 706 230 Q715 230 719 245 C733 306 746 322 806 337 Q821 341 821 349 Q821 357 806 361 C746 376 733 392 719 453 Q715 468 706 468 Q697 468 693 453 C681 407 664 393 624 393 H552 A44 44 0 0 1 552 305Z"/>
+  </g>
+</svg>

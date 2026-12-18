@@ -1,3 +1,4 @@
+import CoreGraphics
 import CodexOpenPEHotkeyCore
 import Darwin
 import Foundation
@@ -12,6 +13,131 @@ private func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
         print("FAIL: \(message)")
     }
 }
+
+expect(ModelProvider.allCases.count == 8, "All supported model providers are exposed")
+expect(
+    ModelProvider.openAI.defaultBaseURL == "https://api.openai.com/v1",
+    "OpenAI uses the official API base URL"
+)
+expect(!ModelProvider.ollama.requiresAPIKey, "Ollama does not require a user API key")
+expect(!ModelProvider.lmStudio.requiresAPIKey, "LM Studio does not require a user API key")
+expect(
+    ModelProvider.detect(baseURL: "http://127.0.0.1:11434/v1") == .ollama,
+    "Provider is detected from an existing Ollama configuration"
+)
+
+do {
+    let configuration = try ProviderConfiguration(
+        provider: .openAI,
+        baseURL: "https://api.openai.com/v1/",
+        model: "gpt-5.4-mini",
+        apiKey: "secret",
+        outputLanguage: "zh",
+        progressLanguage: "zh",
+        timeoutSeconds: 75,
+        hotKey: "Option+Q"
+    )
+    expect(configuration.baseURL == "https://api.openai.com/v1", "Trailing base URL slash is normalized")
+} catch {
+    failures += 1
+    print("FAIL: Valid provider configuration threw \(error)")
+}
+
+do {
+    _ = try ProviderConfiguration(
+        provider: .openAI,
+        baseURL: "https://api.openai.com/v1",
+        model: "gpt-5.4-mini",
+        apiKey: "",
+        outputLanguage: "zh",
+        progressLanguage: "zh",
+        timeoutSeconds: 75,
+        hotKey: "Option+Q"
+    )
+    failures += 1
+    print("FAIL: Remote provider accepted an empty API key")
+} catch ProviderConfigurationError.apiKeyRequired {
+    print("PASS: Remote provider requires an API key")
+} catch {
+    failures += 1
+    print("FAIL: Empty API key returned the wrong error: \(error)")
+}
+
+do {
+    let local = try ProviderConfiguration(
+        provider: .ollama,
+        baseURL: "http://127.0.0.1:11434/v1",
+        model: "qwen3:8b",
+        apiKey: "",
+        outputLanguage: "en",
+        progressLanguage: "en",
+        timeoutSeconds: 120,
+        hotKey: "Command+Shift+P"
+    )
+    expect(local.apiKey.isEmpty, "Local providers accept an empty API key")
+} catch {
+    failures += 1
+    print("FAIL: Local provider configuration threw \(error)")
+}
+
+let environmentDocument = OpenPEEnvironmentDocument(values: [
+    "OPENPE_BASE_URL": "https://api.deepseek.com/v1",
+    "OPENPE_MODEL": "deepseek-chat",
+    "OPENPE_LANGUAGE": "zh",
+    "OPENPE_TIMEOUT": "90s",
+    "OPENPE_SYSTEM_PROMPT": "Rewrite \"carefully\" and preserve intent."
+])
+let serializedEnvironment = environmentDocument.serialized()
+let parsedEnvironment = OpenPEEnvironmentDocument(serialized: serializedEnvironment)
+expect(
+    parsedEnvironment.values == environmentDocument.values,
+    "OpenPE environment configuration round-trips quoted values"
+)
+
+do {
+    let models = try ModelListResponseParser.parse(Data("""
+    {"data":[{"id":"gpt-4.1"},{"id":"gpt-5"},{"id":"gpt-4.1"}]}
+    """.utf8))
+    expect(models == ["gpt-4.1", "gpt-5"], "Model discovery parses, deduplicates, and preserves order")
+} catch {
+    failures += 1
+    print("FAIL: Model discovery response parsing threw \(error)")
+}
+
+do {
+    let result = try GenerationResponseParser.parse(Data("""
+    {"choices":[{"message":{"content":"Connection successful"}}]}
+    """.utf8))
+    expect(result == "Connection successful", "Connection test parses generated message content")
+} catch {
+    failures += 1
+    print("FAIL: Generation response parsing threw \(error)")
+}
+
+let fixture = AttachmentDocument(name: "sales.csv", text: String(repeating: "猫", count: 5000))
+expect(fixture.text.count == 5000, "Preserve the entire Unicode document")
+let review = PromptContext(files: [fixture])
+let plain = review.request("解释销售数据", detail: .balanced, decision: .textOnly)
+expect(!plain.contains("sales.csv") && !plain.contains("猫"), "Skipping excludes file names and content")
+expect(review.request("原文", detail: .detailed, decision: .include).hasSuffix(review.attachmentText),
+       "Automatic request contains full attachment text")
+expect(Set(PromptDetail.allCases.map { review.request("原文", detail: $0, decision: .textOnly) }).count == 3,
+       "All three levels send distinct instructions")
+expect(AttachmentReference.parse("移除附件 sales.csv")?.name == "sales.csv", "Recognize attachment filename")
+expect(AttachmentReference.parse("https://example.org/guide.pdf") == nil, "Web URLs are not local attachments")
+expect(AttachmentReference.parse("添加照片和文件") == nil, "Ignore add-file controls")
+
+let desktop = CGRect(x: -1280, y: 40, width: 1280, height: 700)
+let hudSize = CGSize(width: 290, height: 42)
+for target in [CGRect(x: -1272, y: 50, width: 12, height: 18),
+               CGRect(x: -34, y: 710, width: 20, height: 20)] {
+    let frame = FeedbackPlacement.frame(anchor: target, visible: desktop, size: hudSize)
+    expect(desktop.contains(frame) && !frame.intersects(target), "HUD fits secondary display without covering selection")
+}
+expect(FeedbackPhase.running(count: 32, seconds: 0).label(.chinese).contains("32 字"), "Show actual selected character count")
+expect(FeedbackPhase.running(count: 32, seconds: 3).label(.chinese).contains("3 秒"), "Show elapsed time while waiting")
+expect(FeedbackPhase.cancelled.label(.chinese) == "已取消，原文已保留", "Explicitly confirm cancellation")
+expect(!FeedbackPhase.cancelled.isBusy && !FeedbackPhase.applied.isBusy, "Terminal messages stop spinning")
 
 expect(
     ProgressIndicator(elapsedSeconds: 3, frameIndex: 0, language: .chinese).text ==
@@ -162,6 +288,45 @@ if let current = ReleaseVersion("0.4.0"),
 }
 expect(ReleaseVersion("release-latest") == nil, "Invalid release versions are rejected")
 
+do {
+    let cache = SecretValueCache<String, String>()
+    let counterLock = NSLock()
+    var loadCount = 0
+    var values = [String]()
+    let valuesLock = NSLock()
+
+    DispatchQueue.concurrentPerform(iterations: 16) { _ in
+        let value = cache.value(for: "api-key") {
+            counterLock.lock()
+            loadCount += 1
+            counterLock.unlock()
+            Thread.sleep(forTimeInterval: 0.01)
+            return "secret"
+        }
+        if let value {
+            valuesLock.lock()
+            values.append(value)
+            valuesLock.unlock()
+        }
+    }
+
+    expect(loadCount == 1, "Concurrent credential callers perform one underlying Keychain read")
+    expect(values == Array(repeating: "secret", count: 16), "All credential callers receive the cached value")
+
+    var missingLoadCount = 0
+    expect(cache.value(for: "missing") {
+        missingLoadCount += 1
+        return nil
+    } == nil, "A missing credential is reported")
+    expect(cache.value(for: "missing") {
+        missingLoadCount += 1
+        return "unexpected"
+    } == nil, "A declined or missing credential is not queried repeatedly")
+    expect(missingLoadCount == 1, "Missing credentials are cached for the current app session")
+    cache.store("saved", for: "missing")
+    expect(cache.value(for: "missing") { "unexpected" } == "saved", "Saving replaces a cached missing credential")
+}
+
 let requiredLaunchAgents = Set([
     "com.openpe.promptenhancer.hotkey",
     "com.openpe.promptenhancer.server"
@@ -184,21 +349,15 @@ expect(
 )
 
 do {
-    let replacement = try UndoableTextReplacement(
-        document: "before [OpenPE] after",
-        range: NSRange(location: 7, length: 8),
-        displayedText: "[OpenPE]",
-        originalText: "prompt",
-        finalText: "improved prompt"
-    )
-    expect(
-        replacement.undoBaselineDocument == "before prompt after",
-        "Undo baseline restores the originally selected prompt"
-    )
-    expect(
-        replacement.finalDocument == "before improved prompt after",
-        "Undoable final replacement preserves surrounding composer text"
-    )
+    let draft = "🐈  prompt\n尾"
+    let range = NSRange(location: 2, length: 9)
+    let target = try DraftSelection(document: draft, range: range, selected: "  prompt\n")
+    expect(target.matches(document: draft, range: range), "Unchanged UTF-16 selection stays valid")
+    expect(!target.matches(document: "🐈  prompt\n改", range: range), "Reject edits outside selection")
+    expect(!target.matches(document: draft, range: NSRange(location: 11, length: 0)), "Respect collapsed selection")
+    expect(target.replacing(with: "  result\n") == "🐈  result\n尾", "One edit preserves boundaries")
+    expect((try? DraftSelection(document: draft, range: range, selected: "prompt")) == nil,
+           "Reject inconsistent accessibility snapshot")
 } catch {
     failures += 1
     print("FAIL: Undoable replacement planning threw \(error)")
