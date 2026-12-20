@@ -10,9 +10,12 @@ final class InlineSelectionSlot {
     private let element: AXUIElement
     private let draft: DraftSelection
 
-    private init(processIdentifier: pid_t, text: String, element: AXUIElement, draft: DraftSelection) {
+    private let rawValue: String?
+
+    private init(rawValue: String? = nil, processIdentifier: pid_t, text: String, element: AXUIElement, draft: DraftSelection) {
         self.processIdentifier = processIdentifier
         self.originalText = text
+        self.rawValue = rawValue
         self.element = element
         self.draft = draft
     }
@@ -45,10 +48,32 @@ final class InlineSelectionSlot {
         guard AXUIElementGetPid(element, &pid) == .success else {
             throw InlineSelectionError.processUnavailable
         }
-        let draft = try DraftSelection(document: textValue(from: element),
-                                       range: NSRange(location: range.location, length: range.length),
-                                       selected: text)
-        return InlineSelectionSlot(processIdentifier: pid, text: text, element: element, draft: draft)
+        let value = try textValue(from: element)
+        let reported = NSRange(location: range.location, length: range.length)
+        if let draft = try? DraftSelection(document: value, range: reported, selected: text) {
+            return InlineSelectionSlot(processIdentifier: pid, text: text, element: element, draft: draft)
+        }
+
+        // Rich editors may serialize paragraphs differently in AXValue. Ask for
+        // the whole text in the same coordinate system as AXSelectedTextRange.
+        guard let ranged = rangedValue(from: element),
+              let draft = try? DraftSelection(document: ranged, range: reported, selected: text) else {
+            throw InlineTextReplacementError.selectionChanged
+        }
+        return InlineSelectionSlot(rawValue: value, processIdentifier: pid, text: text, element: element, draft: draft)
+    }
+
+    private static func rangedValue(from element: AXUIElement) -> String? {
+        var count: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXNumberOfCharactersAttribute as CFString, &count) == .success,
+              let length = count as? Int, length > 0 else { return nil }
+        var fullRange = CFRange(location: 0, length: length)
+        var result: CFTypeRef?
+        guard let parameter = AXValueCreate(.cfRange, &fullRange),
+              AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
+                                                        parameter, &result) == .success,
+              let text = result as? String, text.utf16.count == length else { return nil }
+        return text
     }
 
     // AX uses a top-left origin on the primary display, AppKit a bottom-left origin.
@@ -132,7 +157,13 @@ final class InlineSelectionSlot {
               let selected = try? Self.selectedText(from: current),
               selected.utf16.elementsEqual(originalText.utf16),
               let document = try? Self.textValue(from: current) else { return false }
-        return draft.matches(document: document, range: NSRange(location: range.location, length: range.length))
+        let reported = NSRange(location: range.location, length: range.length)
+        if let rawValue {
+            guard rawValue.utf16.elementsEqual(document.utf16),
+                  let ranged = Self.rangedValue(from: current) else { return false }
+            return draft.matches(document: ranged, range: reported)
+        }
+        return draft.matches(document: document, range: reported)
     }
 
     // One native paste keeps the original selection as the editor's undo baseline.
@@ -153,11 +184,12 @@ final class InlineSelectionSlot {
         let owned = board.changeCount
         defer { snapshot.restore(to: board, ifOwnedAt: owned) }
         guard stillSelected, board.changeCount == owned, postPasteShortcut() else { return false }
-        let expected = draft.replacing(with: text)
+        let confirms = draft.pasteVerifier(for: text)
         let deadline = Date().addingTimeInterval(1)
         repeat {
             Thread.sleep(forTimeInterval: 0.02)
-            if let value = try? Self.textValue(from: element), value == expected { return true }
+            let value = rawValue == nil ? (try? Self.textValue(from: element)) : Self.rangedValue(from: element)
+            if let value, confirms(value) { return true }
         } while Date() < deadline
         return false
     }

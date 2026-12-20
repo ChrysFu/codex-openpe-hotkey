@@ -349,6 +349,40 @@ expect(
 )
 
 do {
+    let target = try DraftSelection(document: "甲\n乙", range: NSRange(location: 0, length: 3), selected: "甲\u{2029}乙")
+    expect(target.replacing(with: "结果") == "结果", "Replace multiline rich text once")
+} catch {
+    failures += 1
+    print("FAIL: multiline rich-text selection: \(error.localizedDescription)")
+}
+
+do {
+    let original = "🐈\r\n甲\r\n乙尾"
+    let reported = NSRange(location: 3, length: 3)
+    let target = try DraftSelection(document: original, range: reported, selected: "甲\n乙")
+    expect(target.matches(document: original, range: reported), "Track raw AX offsets")
+    expect(!target.matches(document: "🐈\n甲\n乙尾", range: reported), "Reject changed draft even when normalized text matches")
+    expect(target.replacing(with: "结果") == "🐈\r\n结果尾", "Map normalized offsets without touching neighbors")
+} catch {
+    failures += 1
+    print("FAIL: multiline offsets: \(error.localizedDescription)")
+}
+
+do {
+    let original = "前\n甲\n乙尾"
+    let reported = NSRange(location: 3, length: 4)
+    let target = try DraftSelection(document: original, range: reported, selected: "甲\r\n乙")
+    expect(target.replacing(with: "结果") == "前\n结果尾", "Map CRLF offsets into LF text")
+    let confirms = target.pasteVerifier(for: "新\n文")
+    expect(confirms("前\r\n新\r\n文尾") && !confirms("前\n新\n文改"), "Verify paste including surrounding text")
+    expect(!target.matches(document: original, range: NSRange(location: 2, length: 4)), "Reject moved selection")
+    expect((try? DraftSelection(document: original, range: reported, selected: "甲\r\n丙")) == nil, "Reject stale multiline text")
+} catch {
+    failures += 1
+    print("FAIL: reverse multiline offsets: \(error.localizedDescription)")
+}
+
+do {
     let draft = "🐈  prompt\n尾"
     let range = NSRange(location: 2, length: 9)
     let target = try DraftSelection(document: draft, range: range, selected: "  prompt\n")

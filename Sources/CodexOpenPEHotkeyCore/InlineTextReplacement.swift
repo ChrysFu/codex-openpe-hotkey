@@ -26,15 +26,62 @@ public struct InlineTextBoundary: Equatable {
 public struct DraftSelection {
     private let document: String
     private let range: NSRange
+    private let replacementRange: NSRange
+
+    // AXValue and AXSelectedText may use different line and space separators.
+    private static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .replacingOccurrences(of: "\u{2029}", with: "\n")
+            .replacingOccurrences(of: "\u{00a0}", with: " ")
+    }
 
     public init(document: String, range: NSRange, selected: String) throws {
         guard range.location >= 0, range.length > 0,
-              range.location <= document.utf16.count - range.length,
-              (document as NSString).substring(with: range).utf16.elementsEqual(selected.utf16) else {
+              range.location <= Int.max - range.length else {
             throw InlineTextReplacementError.selectionChanged
         }
         self.document = document
         self.range = range
+        let expected = Self.plain(selected)
+        func agrees(_ candidate: NSRange) -> Bool {
+            guard NSMaxRange(candidate) <= document.utf16.count,
+                  let indices = Range(candidate, in: document) else { return false }
+            return Self.plain(String(document[indices])).utf16.elementsEqual(expected.utf16)
+        }
+        if agrees(range) {
+            replacementRange = range
+            return
+        }
+
+        // Translate CRLF ↔ LF offsets only. Never search for matching text
+        // elsewhere, or accept an endpoint inside a line break.
+        let width = selected.contains("\r\n") ? 2 : 1
+        let units = document as NSString
+        var raw = 0
+        var reported = 0
+        var start: Int?
+        while raw < units.length && reported < NSMaxRange(range) {
+            if reported == range.location { start = raw }
+            let unit = units.character(at: raw)
+            if unit == 13 && raw + 1 < units.length && units.character(at: raw + 1) == 10 {
+                raw += 2
+                reported += width
+            } else {
+                raw += 1
+                reported += unit == 10 ? width : 1
+            }
+        }
+        guard let start, reported == NSMaxRange(range) else { throw InlineTextReplacementError.selectionChanged }
+        let mapped = NSRange(location: start, length: raw - start)
+        guard agrees(mapped) else { throw InlineTextReplacementError.selectionChanged }
+        replacementRange = mapped
+    }
+
+    public func pasteVerifier(for replacement: String) -> (String) -> Bool {
+        let expected = Self.plain(replacing(with: replacement))
+        return { Self.plain($0).utf16.elementsEqual(expected.utf16) }
     }
 
     public func matches(document: String, range: NSRange) -> Bool {
@@ -42,7 +89,7 @@ public struct DraftSelection {
     }
 
     public func replacing(with text: String) -> String {
-        (document as NSString).replacingCharacters(in: range, with: text)
+        (document as NSString).replacingCharacters(in: replacementRange, with: text)
     }
 }
 

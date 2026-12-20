@@ -116,6 +116,7 @@ final class HotKeyController {
             return
         }
         guard AXIsProcessTrusted() else {
+            notice("请开启辅助功能权限", "Enable Accessibility access")
             Diagnostics.log("accessibility permission unavailable")
             NSSound.beep()
             return
@@ -152,8 +153,10 @@ final class HotKeyController {
         } catch {
             if case InlineSelectionError.noSelectedText = error {
                 notice("请先选中文字", "Select text first")
+            } else if case InlineSelectionError.controlIsNotEditable = error {
+                notice("请选中输入框内的文字", "Select text in the input field")
             } else {
-                notice("请检查选区和设置", "Check selection and settings")
+                notice("无法确认选区 · 请重新选中文字", "Reselect the text and retry")
             }
             Diagnostics.log("hotkey failed: \(error.localizedDescription)")
             NSSound.beep()
