@@ -24,11 +24,43 @@ public struct AttachmentReference: Equatable {
     public let name: String
     public let url: URL?
     public init(name: String, url: URL?) { self.name = name; self.url = url }
+    public var displayName: String {
+        name.count <= 24 ? name : String(name.prefix(12)) + "…" + String(name.suffix(10))
+    }
+
+    public static func canRefresh(_ before: [Self], with current: [Self]) -> Bool {
+        before.count == current.count && zip(before, current).allSatisfy { old, new in
+            old.name == new.name && (old.url == nil || old.url == new.url)
+        }
+    }
+
+    // Only pass file metadata from the composer or its observed transfer here.
+    public static func resolve(_ name: String, paths: [String]) -> Self {
+        var matches = Set<URL>()
+        for path in paths {
+            let url: URL
+            if path.hasPrefix("/"), !path.hasPrefix("//") {
+                url = URL(fileURLWithPath: path)
+            } else if path.hasPrefix("file:/"), let file = URL(string: path),
+                      file.isFileURL, file.host == nil || file.host == "" || file.host == "localhost",
+                      file.query == nil, file.fragment == nil {
+                url = file
+            } else { continue }
+            guard url.lastPathComponent == name, !url.hasDirectoryPath else { continue }
+            matches.insert(URL(fileURLWithPath: url.path, isDirectory: false))
+        }
+        return Self(name: name, url: matches.count == 1 ? matches.first : nil)
+    }
+
     public static func parse(_ input: String) -> Self? {
         var name = input.trimmingCharacters(in: .whitespacesAndNewlines)
         for prefix in ["移除附件", "删除附件", "移除文件", "删除文件", "移除", "删除", "Remove attachment", "Remove file", "Remove ", "附件：", "文件："] {
             if name.hasPrefix(prefix) {
                 name = String(name.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: " :："))
+                if let first = name.first, let last = name.last,
+                   ["“”", "「」", "\"\""].contains(String(first) + String(last)), name.count >= 2 {
+                    name = String(name.dropFirst().dropLast())
+                }
                 break
             }
         }

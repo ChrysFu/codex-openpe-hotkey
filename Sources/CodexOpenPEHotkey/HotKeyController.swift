@@ -141,15 +141,8 @@ final class HotKeyController {
             dismissNotice?.cancel()
             activeSession = session
             guard session.references.count <= 10 else { abort(session, .failed("附件过多 · 最多 10 个")); return }
-        let urls = session.references.compactMap(\.url)
-            if session.references.isEmpty {
-                send(session)
-            } else if urls.count != session.references.count {
-                abort(session, .failed("未获取附件路径 · 请重新粘贴文件"))
-                Diagnostics.log("attachment path unavailable; request stopped")
-            } else {
-                extract(urls, session)
-            }
+            if session.references.isEmpty && session.expectedNames.isEmpty { send(session) }
+            else { resolveAttachments(session, attempts: 10) }
         } catch {
             if case InlineSelectionError.noSelectedText = error {
                 notice("请先选中文字", "Select text first")
@@ -175,28 +168,75 @@ final class HotKeyController {
         present(phase)
     }
 
+    private func resolveAttachments(_ session: ActiveSession, attempts: Int) {
+        guard activeSession === session else { return }
+        let current = session.slot.attachments
+        let known = Set(session.references.map(\.name))
+        let names = Set(current.map(\.name))
+        let existing = current.filter { known.contains($0.name) }
+        guard session.slot.stillSelected, PromptDetail.senseAttachments,
+              names.subtracting(known).isSubset(of: session.expectedNames),
+              AttachmentReference.canRefresh(session.references, with: existing) else {
+            abort(session, .changed)
+            return
+        }
+        guard current.count <= 10 else { abort(session, .failed("附件过多 · 最多 10 个")); return }
+        session.references = current
+        let urls = current.compactMap(\.url)
+        let waiting = session.expectedNames.subtracting(names)
+        let absent = waiting.sorted().first.map { AttachmentReference(name: $0, url: nil) }
+        guard let missing = current.first(where: { $0.url == nil }) ?? absent else {
+            extract(urls, session)
+            return
+        }
+        let ratio = "\(urls.count)/\(current.count + waiting.count)"
+        if current.filter({ $0.name == missing.name }).count > 1 {
+            abort(session, .failed("同名附件 · \(missing.displayName) · 请改名后添加"))
+        } else if attempts == 0 {
+            abort(session, .failed("\(ratio) · \(missing.displayName) 缺路径 · 请从访达重新粘贴"))
+            Diagnostics.log("attachment paths resolved \(ratio); request stopped")
+        } else {
+            stage("正在匹配附件 \(ratio)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak session] in
+                guard let session else { return }
+                self?.resolveAttachments(session, attempts: attempts - 1)
+            }
+        }
+    }
+
     private func extract(_ urls: [URL], _ session: ActiveSession) {
         stage("已识别 \(urls.count) 个附件")
         DispatchQueue.global(qos: .userInitiated).async { [weak self, weak session] in
             var parts: [AttachmentReader.Part] = []
             var bytes = 0
+            var failure: String?
             for (i, url) in urls.enumerated() {
                 guard session != nil else { return }
                 DispatchQueue.main.async { [weak self, weak session] in
                     guard let self, let session, self.activeSession === session else { return }
                     self.stage("正在读取全文 \(i+1)/\(urls.count)")
                 }
-                guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
-                      size <= AttachmentReader.maxBytes - bytes,
-                      let part = autoreleasepool(invoking: { AttachmentReader.load(url) }) else { break }
+                let name = AttachmentReference(name: url.lastPathComponent, url: url).displayName
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+                    failure = "\(name) · 文件不存在或无权限"; break
+                }
+                guard size <= AttachmentReader.maxBytes - bytes else {
+                    failure = "\(name) · 附件合计超过 25 MB"; break
+                }
+                guard let part = autoreleasepool(invoking: { AttachmentReader.load(url) }) else {
+                    failure = "\(name) · 无法完整读取，请检查文件格式或内容"; break
+                }
                 bytes += size
                 parts.append(part)
             }
             let documents = parts
+            let reason = failure
             DispatchQueue.main.async { [weak self, weak session] in
                 guard let self, let session, self.activeSession === session else { return }
-                guard documents.count == urls.count else {
-                    self.abort(session, .failed("附件读取不完整或超过 25 MB · 已停止"))
+                if let reason {
+                    self.abort(session, .failed(reason))
                     return
                 }
                 self.send(session, documents: documents)
@@ -226,7 +266,7 @@ final class HotKeyController {
             } else {
                 session.task = try AttachmentClient.send(documents, original: session.textBoundary.requestText,
                                                          detail: session.detail, completion: completion)
-                stage("已提交 \(documents.count) 个附件 · 正在优化")
+                stage("已加载 \(documents.count) 个附件 · 正在优化")
                 Diagnostics.log("automatic enhancement started with \(documents.count) complete attachments")
             }
             showProgress?(progressText(for: session))
@@ -313,9 +353,10 @@ private final class ActiveSession {
     let slot: InlineSelectionSlot
     let textBoundary: InlineTextBoundary
     let detail = PromptDetail.current
-    let references: [AttachmentReference]
+    let expectedNames: Set<String>
+    var references: [AttachmentReference]
     let sensing = PromptDetail.senseAttachments
-    var attachmentsMatch: Bool { !sensing || slot.attachments == references }
+    var attachmentsMatch: Bool { !sensing || (PromptDetail.senseAttachments && slot.attachments == references) }
     var startedAt = ProcessInfo.processInfo.systemUptime
     var elapsed: Int { Int(ProcessInfo.processInfo.systemUptime - startedAt) }
     let count: Int
@@ -327,6 +368,7 @@ private final class ActiveSession {
         slot: InlineSelectionSlot,
         textBoundary: InlineTextBoundary
     ) {
+        self.expectedNames = sensing ? slot.arrivingNames : []
         self.references = sensing ? slot.attachments : []
         self.count = slot.originalText.count
         self.slot = slot

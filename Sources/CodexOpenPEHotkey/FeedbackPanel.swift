@@ -72,7 +72,13 @@ final class FeedbackPanel: NSPanel {
         if !phase.isBusy {
             let work = DispatchWorkItem { [weak self] in self?.hideFeedback() }
             dismissal = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + (phase == .applied ? 1.5 : 2.5), execute: work)
+            let duration: Double
+            switch phase {
+            case .failed: duration = 5
+            case .applied: duration = 1.5
+            default: duration = 2.5
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
         }
     }
 

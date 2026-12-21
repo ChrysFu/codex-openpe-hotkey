@@ -114,6 +114,22 @@ do {
     print("FAIL: Generation response parsing threw \(error)")
 }
 
+expect(AttachmentReference.parse("移除附件“研究 报告.pdf”")?.name == "研究 报告.pdf",
+       "Keep the actual filename in a quoted attachment button")
+let localPDF = URL(fileURLWithPath: "/tmp/研究 报告.pdf")
+let pdfName = localPDF.lastPathComponent
+let paths = [localPDF.absoluteString, localPDF.path, "https://example.org/file.pdf", "file://other/研究%20报告.pdf"]
+expect(AttachmentReference.resolve(pdfName, paths: paths).url == localPDF, "Read local AX paths in URL and filename formats")
+expect(AttachmentReference.resolve(pdfName, paths: paths + ["/else/研究 报告.pdf"]).url == nil, "Reject competing local paths")
+expect(AttachmentReference.resolve(pdfName, paths: [pdfName, "file://other/tmp/研究%20报告.pdf", "/tmp/报告.pdf"]).url == nil,
+       "Ignore bare names, remote hosts and partial matches")
+let pendingPDF = AttachmentReference(name: pdfName, url: nil)
+let resolvedPDF = AttachmentReference(name: pdfName, url: localPDF)
+expect(AttachmentReference.canRefresh([pendingPDF], with: [resolvedPDF]), "Accept delayed paths")
+expect(!AttachmentReference.canRefresh([resolvedPDF], with: [pendingPDF]), "Cancel if a path disappears")
+expect(!AttachmentReference.canRefresh([resolvedPDF], with: [.init(name: pdfName, url: URL(fileURLWithPath: "/else/研究 报告.pdf"))]),
+       "Reject substituted file with same name")
+expect(!AttachmentReference.canRefresh([pendingPDF], with: []), "Cancel if attachment removed")
 let fixture = AttachmentDocument(name: "sales.csv", text: String(repeating: "猫", count: 5000))
 expect(fixture.text.count == 5000, "Preserve the entire Unicode document")
 let review = PromptContext(files: [fixture])

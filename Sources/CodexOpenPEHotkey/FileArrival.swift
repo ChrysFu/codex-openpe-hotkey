@@ -12,6 +12,13 @@ final class FileArrival {
         let expires: Date
     }
     private var links: [Link] = []
+    private var arrivals: [(composer: AXUIElement, name: String, expires: Date)] = []
+
+    func expectedNames(in composer: AXUIElement) -> Set<String> {
+        arrivals.removeAll { $0.expires < Date() }
+        return Set(arrivals.filter { CFEqual($0.composer, composer) }.map(\.name))
+    }
+
     private var monitor: Any?
     private var drag: (pid: pid_t, urls: [URL], before: [InlineSelectionSlot.Chip], time: Date)?
     private var lastRead = Date.distantPast
@@ -25,6 +32,7 @@ final class FileArrival {
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        arrivals.removeAll()
         links.removeAll()
         drag = nil
     }
@@ -39,7 +47,7 @@ final class FileArrival {
     }
 
     private func observe(_ event: NSEvent) {
-        guard PromptDetail.senseAttachments else { drag = nil; links.removeAll(); return }
+        guard PromptDetail.senseAttachments else { drag = nil; links.removeAll(); arrivals.removeAll(); return }
         if event.type == .keyDown {
             guard event.keyCode == 9, event.modifierFlags.intersection([.command,.control,.shift,.option]) == .command,
                   let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == "com.openai.codex",
@@ -72,15 +80,29 @@ final class FileArrival {
     }
 
     private func associate(_ urls: [URL], with pid: pid_t, excluding old: [InlineSelectionSlot.Chip]) {
-        for delay in [0.15, 0.55, 1.3] {
+        let composer = InlineSelectionSlot.focusedEditableElement(for: pid)
+        let byName = Dictionary(grouping: urls, by: \.lastPathComponent)
+        var pending = urls.filter { url in
+            url.isFileURL && byName[url.lastPathComponent]?.count == 1 &&
+                !old.contains(where: { $0.reference.name == url.lastPathComponent })
+        }
+        if let composer {
+            arrivals.removeAll { $0.expires < Date() }
+            for url in pending.prefix(11) {
+                arrivals.append((composer, url.lastPathComponent, Date().addingTimeInterval(4)))
+            }
+        }
+        for delay in [0.08, 0.25, 0.55, 1.3, 2.4, 3.7] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.monitor != nil, PromptDetail.senseAttachments,
+                guard let self, self.monitor != nil, PromptDetail.senseAttachments, !pending.isEmpty,
+                      let active = InlineSelectionSlot.focusedEditableElement(for: pid),
+                      composer.map({ CFEqual(active, $0) }) ?? true,
                       let chips = InlineSelectionSlot.focusedChips(pid) else { return }
-                let byName = Dictionary(grouping: urls, by: \.lastPathComponent)
-                for url in urls where url.isFileURL && byName[url.lastPathComponent]?.count == 1 {
+                for url in pending {
                     let matches = chips.filter { $0.reference.name == url.lastPathComponent }
                     guard matches.count == 1, let match = matches.first, match.reference.url == nil,
                           !old.contains(where: { CFEqual($0.control, match.control) }) else { continue }
+                    pending.removeAll { $0 == url }
                     self.links.append(Link(chip: match.control, url: url, expires: Date().addingTimeInterval(3600)))
                     if self.links.count > 100 { self.links.removeFirst() }
                     Diagnostics.log("Codex attachment linked to local file")

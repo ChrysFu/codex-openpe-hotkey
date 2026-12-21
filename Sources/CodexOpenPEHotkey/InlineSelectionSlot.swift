@@ -105,6 +105,7 @@ final class InlineSelectionSlot {
     }
 
     // Only the composer's own attachment row, never messages or the sidebar.
+    var arrivingNames: Set<String> { FileArrival.shared.expectedNames(in: element) }
     var attachments: [AttachmentReference] {
         Self.chips(in: element).map(\.reference)
     }
@@ -124,29 +125,44 @@ final class InlineSelectionSlot {
         }
         guard let parent = attribute(element, kAXParentAttribute),
               let row = attribute(parent as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] else { return [] }
-        var results: [Chip] = []
-        var candidates: [String: URL] = [:]
-        var labels = Set<String>()
-        for item in row.prefix(100) {
-            if CFEqual(item, element) { break }
+        var controls: [(AXUIElement, String)] = []
+        var paths: [String] = []
+        var budget = 100
+        func visit(_ item: AXUIElement, depth: Int) {
+            guard budget > 0, !CFEqual(item, element) else { return }
+            budget -= 1
             guard let role = attribute(item, kAXRoleAttribute) as? String,
-                  ["AXStaticText", "AXButton", "AXImage", "AXLink"].contains(role) else { continue }
-            let label = (attribute(item, role == "AXStaticText" ? kAXValueAttribute : kAXTitleAttribute) as? String)
-                ?? (attribute(item, kAXDescriptionAttribute) as? String) ?? ""
-            if let url = attribute(item, kAXURLAttribute) as? URL, url.isFileURL {
-                candidates[url.lastPathComponent] = url
+                  ["AXGroup", "AXButton", "AXImage", "AXLink", "AXStaticText"].contains(role) else { return }
+            for key in [kAXURLAttribute, kAXFilenameAttribute] {
+                let field = attribute(item, key)
+                if let url = field as? URL { paths.append(url.absoluteString) }
+                else if let path = field as? String { paths.append(path) }
             }
-            if let ref = AttachmentReference.parse(label), ref.name == label { labels.insert(label) }
-            for prefix in ["移除“", "移除「", "Remove “", "Remove \"", "Remove ", "移除附件 ", "移除 "] where label.hasPrefix(prefix) {
-                let name = String(label.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: "”」\""))
-                if labels.contains(name) || AttachmentReference.parse(name) != nil {
-                    let url = candidates[name] ?? FileArrival.shared.url(for: item, name: name)
-                    results.append(Chip(control: item, reference: AttachmentReference(name: name, url: url)))
-                }
+            if role == "AXGroup", depth < 3,
+               let children = attribute(item, kAXChildrenAttribute) as? [AXUIElement] {
+                for child in children.prefix(budget) { visit(child, depth: depth + 1) }
+            }
+            guard role != "AXGroup" else { return }
+            for key in [role == "AXStaticText" ? kAXValueAttribute : kAXTitleAttribute, kAXDescriptionAttribute] {
+                guard let label = attribute(item, key) as? String,
+                      ["移除", "删除附件", "删除文件", "Remove "].contains(where: { label.hasPrefix($0) }),
+                      let ref = AttachmentReference.parse(label) else { continue }
+                controls.append((item, ref.name))
                 break
             }
         }
-        return results
+        for item in row.prefix(100) {
+            if CFEqual(item, element) { break }
+            visit(item, depth: 0)
+        }
+        return controls.map { item, name in
+            guard controls.filter({ $0.1 == name }).count == 1 else {
+                return Chip(control: item, reference: AttachmentReference(name: name, url: nil))
+            }
+            let linked = FileArrival.shared.url(for: item, name: name)
+            let ref = AttachmentReference.resolve(name, paths: paths + (linked.map { [$0.absoluteString] } ?? []))
+            return Chip(control: item, reference: ref)
+        }
     }
 
     var stillSelected: Bool {
@@ -207,7 +223,7 @@ final class InlineSelectionSlot {
         return true
     }
 
-    private static func focusedEditableElement(for processIdentifier: pid_t) -> AXUIElement? {
+    static func focusedEditableElement(for processIdentifier: pid_t) -> AXUIElement? {
         let systemWide = AXUIElementCreateSystemWide()
         var focusedValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
