@@ -2,8 +2,7 @@ import AppKit
 import ApplicationServices
 import CodexOpenPEHotkeyCore
 
-// Associate a file-transfer event with the newly created Codex chip. Never
-// resolve a filename using Spotlight, recent documents or a directory search.
+// Keep transfer evidence scoped to the receiving composer, even if its chips are rebuilt.
 final class FileArrival {
     static let shared = FileArrival()
     private struct Link {
@@ -12,11 +11,11 @@ final class FileArrival {
         let expires: Date
     }
     private var links: [Link] = []
-    private var arrivals: [(composer: AXUIElement, name: String, expires: Date)] = []
+    private var arrivals: [(composer: AXUIElement, url: URL, received: Date)] = []
 
-    func expectedNames(in composer: AXUIElement) -> Set<String> {
-        arrivals.removeAll { $0.expires < Date() }
-        return Set(arrivals.filter { CFEqual($0.composer, composer) }.map(\.name))
+    func recentFiles(in composer: AXUIElement, pendingOnly: Bool = false) -> [URL] {
+        arrivals.removeAll { Date().timeIntervalSince($0.received) > 12 }
+        return arrivals.filter { CFEqual($0.composer, composer) && (!pendingOnly || Date().timeIntervalSince($0.received) < 4) }.map(\.url)
     }
 
     private var monitor: Any?
@@ -87,9 +86,9 @@ final class FileArrival {
                 !old.contains(where: { $0.reference.name == url.lastPathComponent })
         }
         if let composer {
-            arrivals.removeAll { $0.expires < Date() }
+            arrivals.removeAll { Date().timeIntervalSince($0.received) > 12 }
             for url in pending.prefix(11) {
-                arrivals.append((composer, url.lastPathComponent, Date().addingTimeInterval(4)))
+                arrivals.append((composer, url, Date()))
             }
         }
         for delay in [0.08, 0.25, 0.55, 1.3, 2.4, 3.7] {

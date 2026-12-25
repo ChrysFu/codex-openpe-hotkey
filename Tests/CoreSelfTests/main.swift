@@ -130,6 +130,15 @@ expect(!AttachmentReference.canRefresh([resolvedPDF], with: [pendingPDF]), "Canc
 expect(!AttachmentReference.canRefresh([resolvedPDF], with: [.init(name: pdfName, url: URL(fileURLWithPath: "/else/研究 报告.pdf"))]),
        "Reject substituted file with same name")
 expect(!AttachmentReference.canRefresh([pendingPDF], with: []), "Cancel if attachment removed")
+let quartet = (1...4).map { URL(fileURLWithPath: "/tmp/demo/报告 \($0).pdf") }
+let cards = quartet.map { AttachmentReference(name: $0.lastPathComponent, url: nil) }
+let recovered = AttachmentLookup(cards, indexed: Array(quartet.reversed()), transfers: quartet)
+expect(recovered.verified && recovered.urls == quartet, "Recover four pathless cards in composer order")
+expect(!AttachmentLookup(cards, indexed: quartet, transfers: []).verified, "A name-only result needs confirmation")
+expect(AttachmentLookup(cards, indexed: quartet + [URL(fileURLWithPath: "/tmp/报告 1.pdf")], transfers: []).urls.isEmpty,
+       "No partial upload when a name is ambiguous")
+expect(AttachmentLookup(cards, indexed: Array(quartet.dropLast()), transfers: []).urls.isEmpty, "No partial upload on missing file")
+expect(AttachmentLookup([cards[0],cards[0]], indexed: quartet, transfers: quartet).urls.isEmpty, "Reject duplicate cards")
 let fixture = AttachmentDocument(name: "sales.csv", text: String(repeating: "猫", count: 5000))
 expect(fixture.text.count == 5000, "Preserve the entire Unicode document")
 let review = PromptContext(files: [fixture])

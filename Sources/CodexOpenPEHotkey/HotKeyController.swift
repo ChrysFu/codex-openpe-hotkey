@@ -190,16 +190,56 @@ final class HotKeyController {
             return
         }
         let ratio = "\(urls.count)/\(current.count + waiting.count)"
-        if current.filter({ $0.name == missing.name }).count > 1 {
-            abort(session, .failed("同名附件 · \(missing.displayName) · 请改名后添加"))
-        } else if attempts == 0 {
-            abort(session, .failed("\(ratio) · \(missing.displayName) 缺路径 · 请从访达重新粘贴"))
-            Diagnostics.log("attachment paths resolved \(ratio); request stopped")
+        if attempts == 0 || current.filter({ $0.name == missing.name }).count > 1 {
+            if !waiting.isEmpty {
+                offerFallback(session, urls: [], issue: "附件尚未显示 · \(missing.displayName)")
+                return
+            }
+            let direct = AttachmentLookup(current, indexed: [], transfers: session.transfers)
+            if direct.verified {
+                extract(direct.urls, session)
+                return
+            }
+            stage("正在用 Spotlight 查找附件 · \(ratio)")
+            let unresolved = Set(current.filter { $0.url == nil }.map(\.name))
+            session.search.start(names: unresolved) { [weak self, weak session] files in
+                guard let self, let session, self.activeSession === session else { return }
+                guard session.slot.stillSelected, session.attachmentsMatch else {
+                    self.abort(session, .changed); return
+                }
+                let result = AttachmentLookup(current, indexed: files ?? [], transfers: session.transfers)
+                self.offerFallback(session, urls: result.urls,
+                                   issue: files == nil ? "搜索超时或结果过多 · 请重新粘贴" : result.issue)
+            }
         } else {
             stage("正在匹配附件 \(ratio)")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak session] in
                 guard let session else { return }
                 self?.resolveAttachments(session, attempts: attempts - 1)
+            }
+        }
+    }
+
+    private func offerFallback(_ session: ActiveSession, urls: [URL], issue: String?) {
+        feedback.cancelChoice = { [weak self, weak session] in
+            if let session { self?.abort(session, .cancelled) }
+        }
+        feedback.offer(paths: urls, issue: issue, near: anchor) { [weak self, weak session] include in
+            guard let self, let session, self.activeSession === session else { return }
+            session.timer?.invalidate()
+            guard session.slot.stillSelected, session.attachmentsMatch else {
+                self.abort(session, .changed); return
+            }
+            if include && !urls.isEmpty { self.extract(urls, session) }
+            else {
+                session.textOnly = true
+                self.send(session)
+            }
+        }
+        session.timer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self, weak session] timer in
+            guard let self, let session, self.activeSession === session else { timer.invalidate(); return }
+            if !session.slot.stillSelected || !session.attachmentsMatch || session.elapsed > 90 {
+                self.abort(session, .cancelled)
             }
         }
     }
@@ -298,7 +338,7 @@ final class HotKeyController {
             return
         }
         anchor = session.slot.feedbackAnchor ?? anchor
-        if session.references.isEmpty {
+        if session.references.isEmpty || session.textOnly {
             present(.running(count: session.count, seconds: session.elapsed))
         } else {
             present(.stage("正在优化 · \(session.references.count) 个附件 · \(session.elapsed) 秒"))
@@ -353,6 +393,9 @@ private final class ActiveSession {
     let slot: InlineSelectionSlot
     let textBoundary: InlineTextBoundary
     let detail = PromptDetail.current
+    let transfers: [URL]
+    let search = AttachmentSearch()
+    var textOnly = false
     let expectedNames: Set<String>
     var references: [AttachmentReference]
     let sensing = PromptDetail.senseAttachments
@@ -368,6 +411,7 @@ private final class ActiveSession {
         slot: InlineSelectionSlot,
         textBoundary: InlineTextBoundary
     ) {
+        self.transfers = sensing ? slot.recentFiles : []
         self.expectedNames = sensing ? slot.arrivingNames : []
         self.references = sensing ? slot.attachments : []
         self.count = slot.originalText.count
@@ -377,6 +421,7 @@ private final class ActiveSession {
 
     func cancel() {
         timer?.invalidate()
+        search.cancel()
         task?.cancel()
     }
 }

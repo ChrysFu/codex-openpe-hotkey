@@ -7,14 +7,13 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 <a href="#简体中文">简体中文</a> · <a href="#english">English</a> · [Releases](https://github.com/ChrysFu/codex-openpe-hotkey/releases/latest) · [CI](https://github.com/ChrysFu/codex-openpe-hotkey/actions/workflows/ci.yml)
 
 <a id="简体中文"></a>
-
 ## 简体中文
 
 ### 从 Release 安装
 
-1. 安装支持 `codex plugin` 的 Codex 桌面端。下载 [v0.6.0](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.0) 中对应安装包和同名 `.sha256`。每位用户配置自己的模型服务，安装包包含本地 openPE 服务程序。
-2. macOS：在下载目录运行 `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.0-macOS-universal.dmg.sha256`。打开 DMG，双击 OpenPE Hotkey，应用会复制到 `~/Applications`。此构建使用临时签名；如遇系统拦截，核对来源后在「系统设置 → 隐私与安全性」选择「仍要打开」。
-3. Windows：用 PowerShell 运行 `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.0-Windows-x64-Setup.exe -Algorithm SHA256`，对照校验文件后运行当前用户安装程序。此 EXE 未使用发行商证书签名。
+1. 安装支持 `codex plugin` 的 Codex 桌面端。下载 [v0.6.1](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.1) 中对应安装包和同名 `.sha256`。每位用户配置自己的模型服务，安装包包含本地 openPE 服务程序。
+2. macOS：在下载目录运行 `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.1-macOS-universal.dmg.sha256`。打开 DMG，双击 OpenPE Hotkey，应用会复制到 `~/Applications`。此构建使用临时签名；如遇系统拦截，核对来源后在「系统设置 → 隐私与安全性」选择「仍要打开」。
+3. Windows：用 PowerShell 运行 `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.1-Windows-x64-Setup.exe -Algorithm SHA256`，对照校验文件后运行当前用户安装程序。此 EXE 未使用发行商证书签名。
 
 ### 支持平台
 
@@ -39,7 +38,8 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 
    <img src="assets/readme/cancelled.png" width="174" alt="取消后保留原文">
 
-3. Mac 附件示例：助手运行后，从 Finder 复制 CSV 并在 Codex 粘贴，或拖入文件，选中「分析这个文件」按 ⌥Q。观察浮条中的附件数量。关联依赖 Codex 暴露的附件控件；未识别到控件时仅处理文字，识别到但缺少路径时停止，请重新粘贴。关联保存在内存中，最长一小时。
+3. Mac 附件示例：助手运行后，从 Finder 复制 CSV 并在 Codex 粘贴，或拖入文件，选中「分析这个文件」按 ⌥Q。观察浮条中的附件数量。关联依赖 Codex 提供的附件控件；未识别到控件和文件传入记录时仅处理文字。关联保存在内存中，最长一小时。
+4. 路径缺失时，助手先核对当前输入框最近粘贴或拖入的文件，再用 Spotlight 按完整文件名查找。来源明确时自动读取；仅有同名候选时，核对浮条列出的路径后点「使用这些文件」。同名冲突、搜索超时或目录未编入索引时，可点「仅优化文字」跳过全部附件，或取消后从访达重新粘贴。
 
 ### 架构和限制
 
@@ -52,14 +52,13 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 在源码根目录，Mac 运行 `bash scripts/validate-project.sh`、`swift build -c release`；Windows 运行 `.\scripts\windows\validate.ps1`。安装后分别用 `bash scripts/status.sh` 或 `.\scripts\windows\status.ps1` 检查。若服务正常但改写失败，请核对模型权限、额度和输入大小。Mac 升级后如权限失效，重新授权新应用。卸载可用 Mac 源码中的 `scripts/uninstall.sh`（默认用户应用目录）或 Windows 已安装的应用。
 
 <a id="english"></a>
-
 ## English
 
 ### Install from Releases
 
-1. Install Codex desktop with support for `codex plugin`. Download the installer and matching `.sha256` from [v0.6.0](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.0). Both bundles include openPE. Supply your own provider settings.
-2. macOS: run `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.0-macOS-universal.dmg.sha256`. Open the DMG and double-click OpenPE Hotkey to copy it to `~/Applications`. This build is ad-hoc signed. If blocked, verify the source and choose **Open Anyway** under Privacy & Security.
-3. Windows: compare `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.0-Windows-x64-Setup.exe -Algorithm SHA256` with the checksum file, then run the per-user installer. The EXE has no publisher signature.
+1. Install Codex desktop with support for `codex plugin`. Download the installer and matching `.sha256` from [v0.6.1](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.1). Both bundles include openPE. Supply your own provider settings.
+2. macOS: run `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.1-macOS-universal.dmg.sha256`. Open the DMG and double-click OpenPE Hotkey to copy it to `~/Applications`. This build is ad-hoc signed. If blocked, verify the source and choose **Open Anyway** under Privacy & Security.
+3. Windows: compare `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.1-Windows-x64-Setup.exe -Algorithm SHA256` with the checksum file, then run the per-user installer. The EXE has no publisher signature.
 
 ### Supported platforms
 
@@ -84,7 +83,8 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 
    <img src="assets/readme/cancelled.png" width="174" alt="Mac cancellation feedback in Chinese">
 
-3. On Mac, paste or drop a CSV from Finder while the helper runs. Select “Analyze this file” and trigger the shortcut. Check the count on the indicator. Detection depends on Codex attachment controls. Missing controls lead to a text-only request; a detected file without a path stops the request. Paste it again. Associations last up to one hour in memory.
+3. On Mac, paste or drop a CSV from Finder while the helper runs. Select “Analyze this file” and trigger the shortcut. Check the count on the indicator. Detection depends on Codex attachment controls. Without controls or a recent transfer, only text is sent. Associations last up to one hour in memory.
+4. Missing paths trigger a check of recent transfers into the same composer, then an exact filename search in Spotlight. Verified sources load automatically. For name-only matches, check the paths and click **使用这些文件** (Use these files). On ambiguity, timeout or missing index coverage, choose **仅优化文字** (Text only) to skip all files or cancel and paste again from Finder.
 
 ### Architecture and limits
 

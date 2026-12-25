@@ -9,6 +9,8 @@ final class FeedbackPanel: NSPanel {
     private let symbol = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private let hint = NSTextField(labelWithString: "")
+    private let actions = NSStackView()
+    private var decision: ((Bool) -> Void)?
     private var dismissal: DispatchWorkItem?
 
     init() {
@@ -35,10 +37,18 @@ final class FeedbackPanel: NSPanel {
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
-        for view in [spinner, symbol, label, hint] { surface.addSubview(view) }
+        actions.orientation = .vertical
+        actions.alignment = .leading
+        actions.spacing = 8
+        actions.isHidden = true
+        for view in [spinner, symbol, label, hint, actions] { surface.addSubview(view) }
     }
 
     func present(_ phase: FeedbackPhase, near anchor: CGRect?, language: ProgressLanguage, shortcut: String) {
+        cancelChoice = nil
+        decision = nil
+        actions.isHidden = true
+        ignoresMouseEvents = true
         dismissal?.cancel()
         label.stringValue = phase.label(language)
         label.sizeToFit()
@@ -82,7 +92,58 @@ final class FeedbackPanel: NSPanel {
         }
     }
 
+    // Buttons live in the non-activating panel so the original editor stays focused.
+    func offer(paths: [URL], issue: String?, near anchor: CGRect?, choose: @escaping (Bool) -> Void) {
+        dismissal?.cancel()
+        spinner.stopAnimation(nil)
+        [symbol, label, hint].forEach { $0.isHidden = true }
+        actions.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        guard let screen else { cancelChoice?(); return }
+        let width = min(540, screen.visibleFrame.width - 60)
+        func line(_ text: String, bold: Bool = false) {
+            let field = NSTextField(wrappingLabelWithString: text)
+            field.font = bold ? .boldSystemFont(ofSize: 13) : .systemFont(ofSize: 12)
+            field.preferredMaxLayoutWidth = width
+            field.widthAnchor.constraint(equalToConstant: width).isActive = true
+            field.lineBreakMode = .byCharWrapping
+            actions.addArrangedSubview(field)
+        }
+        line(issue ?? "找到同名文件 · 请核对发送给模型的文件", bold: true)
+        for url in paths { line(url.path) }
+        let buttons = NSStackView()
+        func button(_ title: String, _ selector: Selector) {
+            buttons.addArrangedSubview(NSButton(title: title, target: self, action: selector))
+        }
+        if !paths.isEmpty { button("使用这些文件", #selector(includeFiles)) }
+        button("仅优化文字", #selector(textOnly))
+        button("取消", #selector(dismissChoice))
+        actions.addArrangedSubview(buttons)
+        actions.isHidden = false
+        let size = actions.fittingSize
+        if size.height > screen.visibleFrame.height - 60 && !paths.isEmpty {
+            offer(paths: [], issue: "路径过长 · 请从访达重新粘贴", near: anchor, choose: choose)
+            return
+        }
+        let target = anchor ?? CGRect(origin: NSEvent.mouseLocation, size: .zero)
+        setFrame(FeedbackPlacement.frame(anchor: target, visible: screen.visibleFrame,
+                                        size: CGSize(width: width + 32, height: size.height + 28)), display: true)
+        actions.frame = CGRect(origin: CGPoint(x: 16, y: 14), size: size)
+        decision = choose
+        ignoresMouseEvents = false
+        orderFrontRegardless()
+    }
+
+    @objc private func includeFiles() { decision?(true) }
+    @objc private func textOnly() { decision?(false) }
+    var cancelChoice: (() -> Void)?
+    @objc private func dismissChoice() { cancelChoice?() }
+
     func hideFeedback() {
+        cancelChoice = nil
+        decision = nil
+        actions.isHidden = true
+        ignoresMouseEvents = true
         dismissal?.cancel()
         dismissal = nil
         spinner.stopAnimation(nil)

@@ -105,7 +105,8 @@ final class InlineSelectionSlot {
     }
 
     // Only the composer's own attachment row, never messages or the sidebar.
-    var arrivingNames: Set<String> { FileArrival.shared.expectedNames(in: element) }
+    var arrivingNames: Set<String> { Set(FileArrival.shared.recentFiles(in: element, pendingOnly: true).map(\.lastPathComponent)) }
+    var recentFiles: [URL] { FileArrival.shared.recentFiles(in: element) }
     var attachments: [AttachmentReference] {
         Self.chips(in: element).map(\.reference)
     }
