@@ -6,6 +6,8 @@ cd "$project_root"
 
 swift build
 swift run CoreSelfTests
+swiftc Sources/CodexOpenPEHotkey/AttachmentSearch.swift scripts/validate-spotlight.swift -o .build/validate-spotlight
+.build/validate-spotlight
 
 for script in scripts/*.sh scripts/release/*.sh; do
   /bin/bash -n "$script"

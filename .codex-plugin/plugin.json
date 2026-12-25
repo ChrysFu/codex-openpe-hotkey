@@ -1,6 +1,6 @@
 {
   "name": "codex-openpe-hotkey",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Enhance selected Codex prompts on macOS and Windows. macOS adds a progress panel, three detail levels and automatic attachment handling.",
   "author": {
     "name": "Codex OpenPE Hotkey Contributors"

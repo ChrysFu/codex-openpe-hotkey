@@ -9,8 +9,9 @@ final class AttachmentSearch {
     func start(names: Set<String>, completion: @escaping ([URL]?) -> Void) {
         guard !names.isEmpty else { completion([]); return }
         query.searchScopes = [NSMetadataQueryLocalComputerScope]
-        query.predicate = NSCompoundPredicate(orPredicateWithSubpredicates:
-            names.map { NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, $0) })
+        // NSMetadataQuery raises an Objective-C exception for a one-child OR.
+        let filters = names.map { NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, $0) }
+        query.predicate = filters.count == 1 ? filters[0] : NSCompoundPredicate(orPredicateWithSubpredicates: filters)
         observer = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering,
                                                          object: query, queue: .main) { [weak self] _ in
             guard let self, self.observer != nil else { return }
