@@ -1,16 +1,18 @@
 import CodexOpenPEHotkeyCore
 import Foundation
 import PDFKit
+import Vision
 import UniformTypeIdentifiers
 import ImageIO
 
 enum AttachmentReader {
-    static let maxBytes = 25_000_000
+    static let maxBytes = 200_000_000
+    static let xmlLimit = 25_000_000
     enum Part {
         case text(AttachmentDocument)
         case image(String, String)
     }
-    static func load(_ url: URL) -> Part? {
+    static func load(_ url: URL, progress: (Int, Int, Bool) -> Bool = { _,_,_ in true }) -> Part? {
         guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost" else { return nil }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -24,22 +26,32 @@ enum AttachmentReader {
                   CGImageSourceCreateWithData(bytes as CFData, nil) != nil else { return nil }
             return .image(url.lastPathComponent, "data:\(mime);base64," + bytes.base64EncodedString())
         }
-        return read(url).map(Part.text)
+        return read(url, progress: progress).map(Part.text)
     }
-    static func read(_ url: URL) -> AttachmentDocument? {
+    static func read(_ url: URL, progress: (Int, Int, Bool) -> Bool) -> AttachmentDocument? {
         guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost",
               let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
               info.isRegularFile == true, info.isSymbolicLink != true,
-              let bytes = info.fileSize, bytes <= 25_000_000 else { return nil }
+              let bytes = info.fileSize, bytes <= maxBytes else { return nil }
         let ext = url.pathExtension.lowercased()
         var text = ""
         switch ext {
         case "pdf":
             guard let pdf = PDFDocument(url: url), !pdf.isLocked else { return nil }
+            var total = 0
             for i in 0..<pdf.pageCount {
-                guard let page = pdf.page(at: i)?.string, !page.isEmpty else { return nil }
-                text += page + "\n"
-                guard text.utf8.count <= maxBytes else { return nil }
+                let content: String? = autoreleasepool {
+                    guard let page = pdf.page(at: i) else { return nil }
+                    let embedded = page.string ?? ""
+                    let scan = embedded.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    guard progress(i + 1, pdf.pageCount, scan) else { return nil }
+                    return scan ? recognize(page) : embedded
+                }
+                guard let content, !content.isEmpty else { return nil }
+                let section = "【第 \(i + 1) 页】\n" + content + "\n"
+                total += section.utf8.count
+                guard total <= maxBytes else { return nil }
+                text += section
             }
         case "docx", "xlsx", "pptx":
             text = OfficeText.extract(url, ext)
@@ -51,6 +63,21 @@ enum AttachmentReader {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return AttachmentDocument(name: url.lastPathComponent, text: text)
     }
+    private static func recognize(_ page: PDFPage) -> String? {
+        let size = page.bounds(for: .cropBox).size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = 2000 / max(size.width, size.height)
+        let image = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["zh-Hans", "en-US"]
+        do {
+            try VNImageRequestHandler(cgImage: cg).perform([request])
+            return request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        } catch { return nil }
+    }
+
 }
 
 // Read named XML members only, without extracting files on disk.
@@ -102,13 +129,13 @@ private final class OfficeText: NSObject, XMLParserDelegate {
         var data = Data()
         while let chunk = try? file.read(upToCount: 32768), !chunk.isEmpty {
             data.append(chunk)
-            if data.count > AttachmentReader.maxBytes { task.terminate(); return nil }
+            if data.count > AttachmentReader.xmlLimit { task.terminate(); return nil }
         }
         task.waitUntilExit()
         return task.terminationStatus == 0 ? data : nil
     }
 
-    private var remaining = AttachmentReader.maxBytes
+    private var remaining = AttachmentReader.xmlLimit
     private func parse(_ url: URL, _ member: String) -> Bool {
         guard let data = Self.memberData(url,member), !data.isEmpty, data.count <= remaining,
               data.range(of: Data("<!DOCTYPE".utf8)) == nil else { return false }

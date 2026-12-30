@@ -6,6 +6,36 @@ final class AttachmentSearch {
     private var observer: NSObjectProtocol?
     private var deadline: DispatchWorkItem?
 
+    static func localMatches(names: Set<String>, folders: [URL]) -> (files: [URL], denied: Bool) {
+        var files: [URL] = []
+        var denied = false
+        for folder in folders {
+            for name in names where !name.hasPrefix(".") && !name.contains("/") && !name.isEmpty {
+                let url = folder.appendingPathComponent(name, isDirectory: false)
+                do {
+                    let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .nameKey])
+                    if info.isRegularFile == true, info.isSymbolicLink != true, info.name == name {
+                        files.append(url)
+                    }
+                } catch let error as CocoaError where error.code == .fileReadNoPermission {
+                    denied = true
+                } catch { continue }
+            }
+        }
+        return (files, denied)
+    }
+
+    static func fallback(names: Set<String>, indexed: [URL], completion: @escaping ([URL], Bool) -> Void) {
+        let missing = names.subtracting(indexed.map(\.lastPathComponent))
+        guard !missing.isEmpty else { completion(indexed, false); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let directories: [FileManager.SearchPathDirectory] = [.downloadsDirectory, .desktopDirectory, .documentDirectory]
+            let folders = directories.compactMap { FileManager.default.urls(for: $0, in: .userDomainMask).first }
+            let result = localMatches(names: missing, folders: folders)
+            DispatchQueue.main.async { completion(indexed + result.files, result.denied) }
+        }
+    }
+
     func start(names: Set<String>, completion: @escaping ([URL]?) -> Void) {
         guard !names.isEmpty else { completion([]); return }
         query.searchScopes = [NSMetadataQueryLocalComputerScope]

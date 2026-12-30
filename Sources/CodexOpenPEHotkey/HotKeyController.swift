@@ -207,9 +207,17 @@ final class HotKeyController {
                 guard session.slot.stillSelected, session.attachmentsMatch else {
                     self.abort(session, .changed); return
                 }
-                let result = AttachmentLookup(current, indexed: files ?? [], transfers: session.transfers)
-                self.offerFallback(session, urls: result.urls,
-                                   issue: files == nil ? "搜索超时或结果过多 · 请重新粘贴" : result.issue)
+                AttachmentSearch.fallback(names: unresolved, indexed: files ?? []) { [weak self, weak session] matches, denied in
+                    guard let self, let session, self.activeSession === session else { return }
+                    guard session.slot.stillSelected, session.attachmentsMatch else {
+                        self.abort(session, .changed); return
+                    }
+                    let result = AttachmentLookup(current, indexed: matches, transfers: session.transfers)
+                    var issue = result.issue
+                    if result.urls.isEmpty && denied { issue = "缺少文件夹权限 · 请在隐私与安全性中允许访问" }
+                    else if result.urls.isEmpty && files == nil { issue = "索引超时或结果过多 · 请从访达重新粘贴" }
+                    self.offerFallback(session, urls: result.urls, issue: issue)
+                }
             }
         } else {
             stage("正在匹配附件 \(ratio)")
@@ -259,14 +267,35 @@ final class HotKeyController {
                 let name = AttachmentReference(name: url.lastPathComponent, url: url).displayName
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
-                    failure = "\(name) · 文件不存在或无权限"; break
+                let size: Int
+                do {
+                    size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+                    failure = "\(name) · 文件已移动或删除"; break
+                } catch {
+                    failure = "\(name) · 请检查文件访问权限"; break
+                }
+                guard FileManager.default.isReadableFile(atPath: url.path) else {
+                    failure = "\(name) · 缺少读取权限"; break
                 }
                 guard size <= AttachmentReader.maxBytes - bytes else {
-                    failure = "\(name) · 附件合计超过 25 MB"; break
+                    failure = "\(name) · 附件合计超过 200 MB"; break
                 }
-                guard let part = autoreleasepool(invoking: { AttachmentReader.load(url) }) else {
-                    failure = "\(name) · 无法完整读取，请检查文件格式或内容"; break
+                var lastPage = 0
+                let part = autoreleasepool {
+                    AttachmentReader.load(url) { page, total, scan in
+                        lastPage = page
+                        guard session != nil else { return false }
+                        DispatchQueue.main.async { [weak self, weak session] in
+                            guard let self, let session, self.activeSession === session else { return }
+                            self.stage("正在\(scan ? "识别" : "解析") PDF · \(page)/\(total) 页")
+                        }
+                        return true
+                    }
+                }
+                guard let part else {
+                    failure = lastPage > 0 ? "\(name) · 第 \(lastPage) 页无法识别" : "\(name) · 请检查格式或加密状态"
+                    break
                 }
                 bytes += size
                 parts.append(part)
@@ -304,10 +333,19 @@ final class HotKeyController {
                 present(.running(count: session.count, seconds: 0))
                 Diagnostics.log("enhancement request started")
             } else {
-                session.task = try AttachmentClient.send(documents, original: session.textBoundary.requestText,
-                                                         detail: session.detail, completion: completion)
-                stage("已加载 \(documents.count) 个附件 · 正在优化")
-                Diagnostics.log("automatic enhancement started with \(documents.count) complete attachments")
+                let analysis = AttachmentAnalysis(original: session.textBoundary.requestText, detail: session.detail,
+                    progress: { [weak self, weak session] label in
+                        guard let self, let session, self.activeSession === session else { return false }
+                        guard session.slot.stillSelected, session.attachmentsMatch else {
+                            self.abort(session, .changed); return false
+                        }
+                        session.stage = label
+                        self.stage(label)
+                        return true
+                    }, finish: completion)
+                session.analysis = analysis
+                analysis.start(documents)
+                guard activeSession === session else { return }
             }
             showProgress?(progressText(for: session))
             startProgressTimer(for: session)
@@ -341,7 +379,7 @@ final class HotKeyController {
         if session.references.isEmpty || session.textOnly {
             present(.running(count: session.count, seconds: session.elapsed))
         } else {
-            present(.stage("正在优化 · \(session.references.count) 个附件 · \(session.elapsed) 秒"))
+            present(.stage("\(session.stage) · \(session.elapsed) 秒"))
         }
         session.frameIndex += 1
         showProgress?(progressText(for: session))
@@ -369,9 +407,20 @@ final class HotKeyController {
             present(.applied)
             Diagnostics.log("enhanced text applied inline")
         } catch {
-            if case OpenPEClientError.httpError(let status, _) = error {
-                notice("生成失败 · HTTP \(status) · 检查模型", "HTTP \(status) · Check model")
-            } else {
+            switch error {
+            case AttachmentClient.Failure.tooLarge:
+                notice("模型输入超限 · 请减少附件或更换模型", "Model input limit reached")
+            case AttachmentClient.Failure.tooManyBatches:
+                notice("附件文字超过 128 批 · 请拆分文件", "Split files into smaller groups")
+            case AttachmentClient.Failure.truncated:
+                notice("模型输出被截断 · 请调整输出上限", "Model output truncated")
+            case AttachmentClient.Failure.unavailable:
+                notice("请检查模型地址和密钥访问权限", "Check endpoint and key access")
+            case OpenPEClientError.httpError(401, _):
+                notice("认证失败 · 请检查密钥或重启服务", "Authentication failed")
+            case OpenPEClientError.httpError(let status, _):
+                notice("生成失败 · HTTP \(status)", "HTTP \(status)")
+            default:
                 notice("生成失败 · 检查服务", "Check OpenPE service")
             }
             Diagnostics.log("enhancement request failed: \(error.localizedDescription)")
@@ -405,6 +454,8 @@ private final class ActiveSession {
     let count: Int
     var frameIndex = 0
     var timer: Timer?
+    var stage = "正在优化"
+    var analysis: AttachmentAnalysis?
     var task: URLSessionDataTask?
 
     init(
@@ -422,6 +473,7 @@ private final class ActiveSession {
     func cancel() {
         timer?.invalidate()
         search.cancel()
+        analysis?.cancel()
         task?.cancel()
     }
 }

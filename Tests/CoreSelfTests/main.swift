@@ -139,6 +139,11 @@ expect(AttachmentLookup(cards, indexed: quartet + [URL(fileURLWithPath: "/tmp/�
        "No partial upload when a name is ambiguous")
 expect(AttachmentLookup(cards, indexed: Array(quartet.dropLast()), transfers: []).urls.isEmpty, "No partial upload on missing file")
 expect(AttachmentLookup([cards[0],cards[0]], indexed: quartet, transfers: quartet).urls.isEmpty, "Reject duplicate cards")
+let longPDF = String(repeating: "甲乙😀\n", count: 16000) + "最后一页"
+let chunks = AttachmentBatch.split(longPDF)
+expect(chunks.count > 1 && chunks.allSatisfy { $0.utf8.count <= 24000 } && chunks.joined() == longPDF,
+       "Batch long OCR text without dropping the last page or splitting Unicode")
+expect(AttachmentBatch.split("short") == ["short"], "Keep small requests in one pass")
 let fixture = AttachmentDocument(name: "sales.csv", text: String(repeating: "猫", count: 5000))
 expect(fixture.text.count == 5000, "Preserve the entire Unicode document")
 let review = PromptContext(files: [fixture])
