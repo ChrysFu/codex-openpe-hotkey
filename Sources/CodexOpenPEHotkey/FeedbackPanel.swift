@@ -50,6 +50,7 @@ final class FeedbackPanel: NSPanel {
         actions.isHidden = true
         ignoresMouseEvents = true
         dismissal?.cancel()
+        label.isHidden = false
         label.stringValue = phase.label(language)
         label.sizeToFit()
         hint.stringValue = language == .chinese ? "\(shortcut) 取消" : "\(shortcut) Cancel"

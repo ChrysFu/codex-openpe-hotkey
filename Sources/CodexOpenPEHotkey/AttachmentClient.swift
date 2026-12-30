@@ -43,6 +43,7 @@ enum AttachmentClient {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: TimeInterval(settings.timeoutSeconds))
         request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if provider.requiresAPIKey {
             guard let key = ReleaseInstaller.storedAPIKeyWithoutUserInteraction(provider: provider, baseURL: settings.baseURL) else { throw Failure.unavailable }
@@ -56,6 +57,7 @@ enum AttachmentClient {
                 if let error { throw error }
                 guard let http = response as? HTTPURLResponse, let data else { throw Failure.invalid }
                 guard (200..<300).contains(http.statusCode) else {
+                    if http.statusCode == 403 { throw AttachmentRefusal(body: data) }
                     if http.statusCode == 413 { throw Failure.tooLarge }
                     if [400, 422].contains(http.statusCode),
                        let message = String(data: data.prefix(8192), encoding: .utf8)?.lowercased(),

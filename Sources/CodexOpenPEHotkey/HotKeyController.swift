@@ -396,6 +396,15 @@ final class HotKeyController {
             present(.changed)
             return
         }
+        if case .failure(let error) = result, let refusal = error as? AttachmentRefusal {
+            Diagnostics.log("\(session.stage): \(refusal.localizedDescription)")
+            session.analysis = nil
+            session.startedAt = ProcessInfo.processInfo.systemUptime
+            activeSession = session
+            let message = "\(session.stage) · 服务商拒绝请求（403）\n\(refusal.guidance)。已保留原文，可仅优化选中文字。"
+            offerFallback(session, urls: [], issue: message)
+            return
+        }
         do {
             let finalPrompt = try session.textBoundary.restoringBoundary(around: result.get())
             guard session.slot.replaceWithFinalText(finalPrompt) else {

@@ -445,6 +445,11 @@ do {
     print("FAIL: Inline text boundary handling threw \(error)")
 }
 
+let refusal = AttachmentRefusal(body: Data(#"{"error":{"code":"insufficient_quota","message":"private draft"}}"#.utf8))
+expect(refusal == .quota, "Classify provider quota refusal without copying private response")
+expect(AttachmentRefusal(body: Data("<html>403</html>".utf8)) == .unknown, "Unknown 403 keeps neutral guidance")
+expect(AttachmentRefusal(body: Data(#"{"error":{"code":"model_not_found"}}"#.utf8)) == .model, "Distinguish model access refusal")
+
 if failures > 0 {
     print("\(failures) self-test(s) failed")
     exit(EXIT_FAILURE)

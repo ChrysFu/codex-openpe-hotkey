@@ -6,6 +6,12 @@ cd "$project_root"
 
 swift build
 swift run CoreSelfTests
+swiftc -emit-module -emit-library -module-name CodexOpenPEHotkeyCore \
+  Sources/CodexOpenPEHotkeyCore/{FeedbackPhase,ProgressIndicator}.swift \
+  -o .build/libCodexOpenPEHotkeyCore.dylib
+swiftc -I .build -L .build -lCodexOpenPEHotkeyCore -Xlinker -rpath -Xlinker @executable_path \
+  Sources/CodexOpenPEHotkey/FeedbackPanel.swift scripts/validate-feedback.swift -o .build/validate-feedback
+.build/validate-feedback
 swiftc Sources/CodexOpenPEHotkey/AttachmentSearch.swift scripts/validate-spotlight.swift -o .build/validate-spotlight
 .build/validate-spotlight
 

@@ -1566,7 +1566,7 @@ namespace CodexOpenPEHotkey.Windows
                 RuntimeConfiguration configuration = RuntimeConfiguration.Load(AppPaths.ConfigFile);
                 using (HotKeyApplication application = new HotKeyApplication(configuration))
                 {
-                    UpdateChecker.Schedule("0.6.3");
+                    UpdateChecker.Schedule("0.6.4");
                     Application.Run(application);
                 }
             }

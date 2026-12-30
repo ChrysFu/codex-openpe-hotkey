@@ -11,9 +11,9 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 
 ### 从 Release 安装
 
-1. 安装支持 `codex plugin` 的 Codex 桌面端。下载 [v0.6.3](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.3) 中对应安装包和同名 `.sha256`。每位用户配置自己的模型服务，安装包包含本地 openPE 服务程序。
-2. macOS：在下载目录运行 `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.3-macOS-universal.dmg.sha256`。打开 DMG，双击 OpenPE Hotkey，应用会复制到 `~/Applications`。此构建使用临时签名；如遇系统拦截，核对来源后在「系统设置 → 隐私与安全性」选择「仍要打开」。
-3. Windows：用 PowerShell 运行 `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.3-Windows-x64-Setup.exe -Algorithm SHA256`，对照校验文件后运行当前用户安装程序。此 EXE 未使用发行商证书签名。
+1. 安装支持 `codex plugin` 的 Codex 桌面端。下载 [v0.6.4](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.4) 中对应安装包和同名 `.sha256`。每位用户配置自己的模型服务，安装包包含本地 openPE 服务程序。
+2. macOS：在下载目录运行 `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.4-macOS-universal.dmg.sha256`。打开 DMG，双击 OpenPE Hotkey，应用会复制到 `~/Applications`。此构建使用临时签名；如遇系统拦截，核对来源后在「系统设置 → 隐私与安全性」选择「仍要打开」。
+3. Windows：用 PowerShell 运行 `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.4-Windows-x64-Setup.exe -Algorithm SHA256`，对照校验文件后运行当前用户安装程序。此 EXE 未使用发行商证书签名。
 
 ### 支持平台
 
@@ -45,7 +45,7 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 
 [Swift 助手](Sources/CodexOpenPEHotkey/) 和 [C# 助手](windows/) 负责快捷键和回填。[插件技能](skills/codex-openpe-hotkey/SKILL.md) 提供安装与排错指引。纯文字经本机 `127.0.0.1:18980` 的 openPE 转发。Mac 附件直接使用服务商的 `chat/completions` 接口，远程地址要求 HTTPS。
 
-每次最多 10 个文件，合计 200 MB。支持 UTF-8 文本和 CSV、PDF（无文字层页面在 Mac 本机逐页 OCR，识别不到文字时停止，公式和表格需复核）、DOCX 文字、XLSX 单元格及 PPTX 幻灯片与备注。Office 解析另限 500 个内容分件和 25 MB XML。提取文字不包含原始版式和内嵌图片。单独的 PNG、JPEG、WebP、GIF 按原图发送，需要支持图片的模型。附件文字超过 24,000 字节时分批发给模型分析，再汇总生成提示词，最多 128 个分析请求，另有一次最终改写。多次调用会增加耗时和费用，服务商的上下文及大小限制仍适用。
+确认文件后浮条会显示处理进度。若服务商拒绝附件请求（HTTP 403），会显示当前阶段与建议。选择「仅优化文字」可单独发送选区，或取消并保留原文。每次最多 10 个文件，合计 200 MB。支持 UTF-8 文本和 CSV、PDF（无文字层页面在 Mac 本机逐页 OCR，识别不到文字时停止，公式和表格需复核）、DOCX 文字、XLSX 单元格及 PPTX 幻灯片与备注。Office 解析另限 500 个内容分件和 25 MB XML。提取文字不包含原始版式和内嵌图片。单独的 PNG、JPEG、WebP、GIF 按原图发送，需要支持图片的模型。附件文字超过 24,000 字节时分批发给模型分析，再汇总生成提示词，最多 128 个分析请求，另有一次最终改写。多次调用会增加耗时和费用，服务商的上下文及大小限制仍适用。
 
 ### 开发与排错
 
@@ -56,9 +56,9 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 
 ### Install from Releases
 
-1. Install Codex desktop with support for `codex plugin`. Download the installer and matching `.sha256` from [v0.6.3](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.3). Both bundles include openPE. Supply your own provider settings.
-2. macOS: run `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.3-macOS-universal.dmg.sha256`. Open the DMG and double-click OpenPE Hotkey to copy it to `~/Applications`. This build is ad-hoc signed. If blocked, verify the source and choose **Open Anyway** under Privacy & Security.
-3. Windows: compare `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.3-Windows-x64-Setup.exe -Algorithm SHA256` with the checksum file, then run the per-user installer. The EXE has no publisher signature.
+1. Install Codex desktop with support for `codex plugin`. Download the installer and matching `.sha256` from [v0.6.4](https://github.com/ChrysFu/codex-openpe-hotkey/releases/tag/v0.6.4). Both bundles include openPE. Supply your own provider settings.
+2. macOS: run `shasum -a 256 -c Codex-OpenPE-Hotkey-0.6.4-macOS-universal.dmg.sha256`. Open the DMG and double-click OpenPE Hotkey to copy it to `~/Applications`. This build is ad-hoc signed. If blocked, verify the source and choose **Open Anyway** under Privacy & Security.
+3. Windows: compare `Get-FileHash .\Codex-OpenPE-Hotkey-0.6.4-Windows-x64-Setup.exe -Algorithm SHA256` with the checksum file, then run the per-user installer. The EXE has no publisher signature.
 
 ### Supported platforms
 
@@ -90,7 +90,7 @@ Rewrite a selected Codex prompt in place, then review it before sending.
 
 The [Swift](Sources/CodexOpenPEHotkey/) and [C#](windows/) helpers own shortcuts and replacement. The [Skill](skills/codex-openpe-hotkey/SKILL.md) guides setup and diagnosis. Text goes through openPE on `127.0.0.1:18980`. Mac attachment requests use the provider’s `chat/completions` directly, with HTTPS required for remote hosts.
 
-Up to 10 files and 200 MB total. Extracts UTF-8 text, CSV, PDF text (local OCR for pages without text; an unreadable page stops extraction; check formulas and tables), DOCX text, XLSX cells and PPTX slides and notes. Office parsing allows 500 content parts and 25 MB of XML. Extraction omits layout and embedded images. Standalone PNG, JPEG, WebP and GIF are sent as original images to vision-capable models. Over 24,000 bytes of extracted text, the helper sends batches to the model for analysis and combines the notes for a final rewrite. Up to 128 analysis calls plus the rewrite can add cost and latency. Provider limits still apply.
+The panel shows progress after file confirmation. If the provider refuses an attachment request (HTTP 403), check the stage and guidance. Choose “仅优化文字” to send just the selection, or cancel to keep the draft. Up to 10 files and 200 MB total. Extracts UTF-8 text, CSV, PDF text (local OCR for pages without text; an unreadable page stops extraction; check formulas and tables), DOCX text, XLSX cells and PPTX slides and notes. Office parsing allows 500 content parts and 25 MB of XML. Extraction omits layout and embedded images. Standalone PNG, JPEG, WebP and GIF are sent as original images to vision-capable models. Over 24,000 bytes of extracted text, the helper sends batches to the model for analysis and combines the notes for a final rewrite. Up to 128 analysis calls plus the rewrite can add cost and latency. Provider limits still apply.
 
 ### Development and troubleshooting
 
